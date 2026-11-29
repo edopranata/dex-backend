@@ -2,9 +2,11 @@
 
 namespace App\Services\Strategies;
 
+use App\Models\MarketGlobal;
 use App\Models\Token;
 use App\Services\Analysis\Indicators;
 use App\Services\MarketData\FearGreedClient;
+use Carbon\CarbonImmutable;
 use Throwable;
 
 /**
@@ -12,7 +14,8 @@ use Throwable;
  * (owner, 29 Nov 2026, docs/EVALUASI_AKUN_SISTEM.md in the shared repo), the same fields as FutureSim and SpotSim:
  * BTC's daily close against its SMA50 and its 4h trend (Bybit Indonesia spot, as the BTC filters), the token's own
  * daily SMA50, 4h trend and daily ATR from its DEX candles, the Fear & Greed index, and the correlation and beta of the
- * token's 1h returns to BTC's over the last 72 hours. Auto-follow signals keep their own (analysis BTC relation).
+ * token's 1h returns to BTC's over the last 72 hours, and the market as a whole (`global`, CoinMarketCap: BTC dominance
+ * and its 7-day change, total market cap, stablecoin share). Auto-follow signals keep their own (analysis BTC relation).
  *
  * The 4h trend is "up" when the 4h close is above the EMA50 and the EMA20 above the EMA50, "down" when both are below,
  * else "flat". Missing data leaves a field out; a failure never stops the entry.
@@ -34,6 +37,7 @@ class MarketSnapshot
                 'btc' => self::$cache['btc:'.intdiv($now, 3600)] ??= $this->btc($now),
                 'asset' => $this->asset($token, $now),
                 'fear_greed' => $this->fearGreed->latest()['value'] ?? null,
+                'global' => self::$cache['global:'.intdiv($now, 3600)] ??= $this->global($now),
                 ...$this->followsBtc($token, $now),
             ];
 
@@ -48,7 +52,7 @@ class MarketSnapshot
     /**
      * BTC's part and the Fear & Greed index alone, for reports.
      *
-     * @return array{btc?: array<string, mixed>, fear_greed?: int}
+     * @return array{btc?: array<string, mixed>, fear_greed?: int, global?: array<string, float>}
      */
     public function market(int $now): array
     {
@@ -56,12 +60,37 @@ class MarketSnapshot
             return array_filter([
                 'btc' => self::$cache['btc:'.intdiv($now, 3600)] ??= $this->btc($now),
                 'fear_greed' => $this->fearGreed->latest()['value'] ?? null,
+                'global' => self::$cache['global:'.intdiv($now, 3600)] ??= $this->global($now),
             ], fn (mixed $value): bool => $value !== null && $value !== []);
         } catch (Throwable $e) {
             report($e);
 
             return [];
         }
+    }
+
+    /**
+     * The crypto market as a whole at `now` (CoinMarketCap global metrics, at most 3 hours old): BTC and ETH dominance,
+     * total market cap in billions of USD, the stablecoins' share of it, and BTC dominance's change over 7 days.
+     *
+     * @return array<string, float>
+     */
+    public function global(int $now): array
+    {
+        $at = CarbonImmutable::createFromTimestamp($now, 'UTC');
+        $row = MarketGlobal::query()->where('captured_at', '<=', $at)->where('captured_at', '>=', $at->subHours(3))->latest('captured_at')->first();
+        if ($row === null) {
+            return [];
+        }
+        $week = MarketGlobal::query()->where('captured_at', '<=', $at->subDays(7))->where('captured_at', '>=', $at->subDays(7)->subHours(3))->latest('captured_at')->first();
+
+        return array_filter([
+            'btc_dominance' => $row->btc_dominance === null ? null : round($row->btc_dominance, 2),
+            'eth_dominance' => $row->eth_dominance === null ? null : round($row->eth_dominance, 2),
+            'total_market_cap_b' => $row->total_market_cap === null ? null : round($row->total_market_cap / 1e9, 1),
+            'stablecoin_share_pct' => $row->total_market_cap > 0 && $row->stablecoin_market_cap !== null ? round($row->stablecoin_market_cap / $row->total_market_cap * 100, 2) : null,
+            'btc_dominance_change_7d' => $week?->btc_dominance !== null && $row->btc_dominance !== null ? round($row->btc_dominance - $week->btc_dominance, 2) : null,
+        ], fn (?float $value): bool => $value !== null);
     }
 
     /**

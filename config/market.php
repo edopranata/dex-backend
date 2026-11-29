@@ -233,6 +233,13 @@ return [
     |
     */
 
+    // CoinMarketCap (pemilik, 29 Nov 2026): metrik global tiap jam untuk kondisi pasar saat entry. Paket Basic gratis,
+    // 15.000 kredit per bulan, 1 kredit per panggilan; WebSocket baru ada di paket Startup. Key diisi pemilik di Admin.
+    'cmc' => [
+        'api_key' => env('CMC_API_KEY'),
+        'base_url' => env('CMC_BASE_URL', 'https://pro-api.coinmarketcap.com'),
+    ],
+
     'discovery' => [
         'networks' => ['solana', 'base', 'ethereum', 'bsc'],
         'trending_duration' => '6h',

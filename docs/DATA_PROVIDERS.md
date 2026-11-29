@@ -59,3 +59,9 @@ Penilaian awal penyedia (29 Okt) tersimpan di [archive/ANALISA_DOKUMEN.md](archi
 ## Acuan pasar (15 Nov 2026)
 
 BTC diambil dari pool cbBTC/USDC di Base (Aerodrome, `0x42609aa1…`, likuiditas sekitar US$5,8 juta, volume sekitar US$90 juta per hari, pool dibuat 22 Okt 2026) lewat GeckoTerminal, bersama SOL dan WETH. Ketiganya menambah satu permintaan per token per putaran 15 menit. Harga ini harga DEX, tidak dicampur dengan harga bursa terpusat. Alamatnya di `config/market.php` (`benchmarks`). Binance archive hanya dipakai untuk riset, karena terbit sehari kemudian.
+
+## CoinMarketCap (sejak 29 Nov 2026)
+
+- Paket Basic gratis milik pemilik: 15.000 kredit per bulan, tanpa data riwayat dan tanpa WebSocket (mulai paket Startup).
+- `GET /v1/global-metrics/quotes/latest` (1 kredit) tiap jam menit :13 (`app:sync-global`), sekitar 720 kredit per bulan; FutureSim dan SpotSim memakai jumlah yang sama. Key diisi pemilik di Admin → Pengaturan → Sumber data.
+- Hasil di `market_globals`; ikut di kondisi pasar saat entry akun strategi (`global`) dan di laporan mingguan.

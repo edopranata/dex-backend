@@ -112,6 +112,10 @@ class WeeklyReport
         if (isset($market['fear_greed'])) {
             $parts[] = 'Fear & Greed '.$market['fear_greed'];
         }
+        if (isset($market['global']['btc_dominance'])) {
+            $parts[] = 'dominasi BTC '.self::decimal($market['global']['btc_dominance']).'%'
+                .(isset($market['global']['btc_dominance_change_7d']) ? ' ('.self::signed($market['global']['btc_dominance_change_7d']).' dalam 7 hari)' : '');
+        }
 
         return 'Pasar: '.($parts === [] ? 'data belum ada' : implode(', ', $parts));
     }
