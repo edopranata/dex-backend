@@ -69,6 +69,8 @@ Schedule::command('market:evaluate')->cron('7,22,37,52 * * * *')->withoutOverlap
 Schedule::command('app:telegram-daily-summary')->hourlyAt(0);
 // Weekly report of the system accounts under the 10-week evaluation (owner, 29 Nov 2026), every Sunday.
 Schedule::command('app:weekly-report')->weeklyOn(0, '07:45')->timezone('Asia/Jakarta');
+// Audit harian akun strategi (pemilik, 29 Nov 2026): waktu order, isian, stop dan target, aturan diulang; Telegram bila ada temuan.
+Schedule::command('app:account-audit')->dailyAt('07:14')->timezone('Asia/Jakarta')->withoutOverlapping(30);
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 
