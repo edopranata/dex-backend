@@ -374,7 +374,8 @@ test('a setup the BTC filter holds back is kept with the filter and the plan, fo
     expect(StrategyPosition::query()->exists())->toBeFalse()
         ->and($blocked->token_id)->toBe($this->token->id)
         ->and($blocked->reasons)->toBe(['BTC di bawah SMA50 harian'])
-        ->and($blocked->entry)->toMatchArray(['side' => 'long', 'stop' => 0.9]);
+        ->and($blocked->entry)->toMatchArray(['side' => 'long', 'stop' => 0.9])
+        ->and($blocked->entry['reason'])->not->toContain('BTC di atas');
 });
 
 test('a daily Supertrend turning up buys with the line as its stop, judged at the daily close only', function () {

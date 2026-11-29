@@ -4,6 +4,7 @@ Terakhir diperbarui: 29 November 2026. Perbarui file ini di commit yang sama set
 
 ## Sekarang
 
+- **29 Nov 2026: teks setup yang ditahan filter.** Setup di `blocked_setups` dicari dengan filter BTC dilewati, jadi alasannya sempat tetap menulis "BTC di atas SMA50" (tiga catatan pertama, 29 Nov). Klaim filter yang gagal kini dihapus dari teks; alasan penahanan tetap di `reasons`.
 - **29 Nov 2026: akun Supertrend harian** (pemilik): `supertrend_1d`, `supertrend_1d_btc`. Lihat [DECISIONS.md](DECISIONS.md).
 - **29 Nov 2026: Seleksi akun memakai profit % modal** (pemilik): win rate hanya ditampilkan; syarat R hanya untuk trade ber-stop. Lihat [DECISIONS.md](DECISIONS.md).
 - Berjalan di https://dexsim.tune-in.trade. Uang sungguhan belum ada: semua transaksi virtual.

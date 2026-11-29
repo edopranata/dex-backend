@@ -250,6 +250,22 @@ class StrategyRunner
     }
 
     /**
+     * A blocked setup was asked with the BTC filters bypassed, so its reason still claims them ("BTC di atas SMA50");
+     * the claims are dropped, the failed filters are in `reasons`.
+     *
+     * @param  array<string, mixed>  $entry
+     * @return array<string, mixed>
+     */
+    private static function withoutFilterClaims(array $entry): array
+    {
+        if (isset($entry['reason']) && is_string($entry['reason'])) {
+            $entry['reason'] = str_replace([', BTC di atas SMA50', ', BTC di atas EMA200 4 jam', ', SMA50 BTC naik'], '', $entry['reason']);
+        }
+
+        return $entry;
+    }
+
+    /**
      * A setup a BTC filter held back: asked again with the filters passing, and kept with the filters that blocked it
      * and the plan (stop, target), so the review can tell what the filter saved or cost (owner, 29 Nov 2026).
      */
@@ -266,7 +282,7 @@ class StrategyRunner
             'token_id' => $token->id,
             'price' => $this->broker->lastPrice($token, 0.0) ?: null,
             'reasons' => $reasons,
-            'entry' => ['side' => 'long', ...array_intersect_key($setup, array_flip(['reason', 'stop', 'stop_pct', 'take_profit', 'take_profit_pct', 'take_profit_r', 'limit']))],
+            'entry' => self::withoutFilterClaims(['side' => 'long', ...array_intersect_key($setup, array_flip(['reason', 'stop', 'stop_pct', 'take_profit', 'take_profit_pct', 'take_profit_r', 'limit']))]),
             'blocked_at' => now(),
         ]);
     }
