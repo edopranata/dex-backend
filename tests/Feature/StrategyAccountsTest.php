@@ -14,6 +14,7 @@ use App\Services\Strategies\Rules\TrendLong;
 use App\Services\Strategies\StrategyContext;
 use App\Services\Strategies\StrategyRunner;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -240,9 +241,11 @@ test('the trend account holds cbBTC while BTC closes above its SMA50 and sells w
     config(['market.strategy_accounts.strategies' => ['btc_trend' => ['class' => TrendLong::class, 'label' => 'Tren', 'kind' => 'shadow']]]);
     $day = CarbonImmutable::parse('2026-11-29 00:00', 'UTC');
     $rising = array_map(fn (int $k): float => 90_000 + 500 * $k, range(0, 49));
-    Http::fake(['api.bybit.id/*' => Http::sequence()
-        ->push(bybitDays($day->subDay(), $rising))
-        ->push(bybitDays($day, [...array_slice($rising, 1), 50_000.0]))]);
+    // Daily klines in turn; the 4h and 1h ones the market snapshot asks for are left empty.
+    $daily = [bybitDays($day->subDay(), $rising), bybitDays($day, [...array_slice($rising, 1), 50_000.0])];
+    Http::fake(['api.bybit.id/*' => function (Request $request) use (&$daily) {
+        return Http::response(($request->data()['interval'] ?? null) === 'D' ? array_shift($daily) : ['retCode' => 0, 'result' => ['list' => []]]);
+    }]);
     // The token's own candles: the day it is decided on, and its last 15m close as the price.
     Candle::factory()->for($btc)->create(['timeframe' => '1d', 'open_time' => $day->subDay()->timestamp]);
     Candle::factory()->for($btc)->create(['timeframe' => '1h', 'open_time' => $day->subHour()->timestamp]);
@@ -267,8 +270,10 @@ test('the trend account holds cbBTC while BTC closes above its SMA50 and sells w
     app(StrategyRunner::class)->run();
 
     expect($position->refresh()->status)->toBe('closed')
-        ->and($position->exit_reason)->toBe('BTC turun ke bawah SMA50');
-    Http::assertSentCount(2);
+        ->and($position->exit_reason)->toBe('BTC turun ke bawah SMA50')
+        ->and($position->state['market']['btc'])->toMatchArray(['above_sma50' => true]);
+    // One daily request per day, shared by the filter and the market snapshot.
+    expect(Http::recorded(fn (Request $request): bool => ($request->data()['interval'] ?? null) === 'D'))->toHaveCount(2);
 });
 
 test('strategy accounts appear in the selection with their start and profit, the benchmark left out', function () {

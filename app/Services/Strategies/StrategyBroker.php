@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  */
 class StrategyBroker
 {
+    public function __construct(private MarketSnapshot $snapshot) {}
+
     /** Smallest swap the accounts make (USD). */
     private const MIN_USD = 10.0;
 
@@ -52,7 +54,10 @@ class StrategyBroker
             return null;
         }
 
-        return DB::transaction(function () use ($account, $token, $entry, $price, $stop, $target, $notional, $checkedUntil): StrategyPosition {
+        // The market at entry (BTC and the token's trend, Fear & Greed, correlation to BTC) for the 10-week review.
+        $market = $this->snapshot->take($token, now()->getTimestamp());
+
+        return DB::transaction(function () use ($account, $token, $entry, $price, $stop, $target, $notional, $checkedUntil, $market): StrategyPosition {
             $costs = $this->swapCost($token, $notional);
             $quantity = $notional / $price;
             $account->update(['cash' => $account->cash - $notional - $costs, 'fees_paid' => $account->fees_paid + $costs]);
@@ -68,7 +73,7 @@ class StrategyBroker
                 'stop' => $stop,
                 'take_profit' => $target,
                 // The stop and risk at entry are kept for R per trade, since rules may move the stop later.
-                'state' => [...($entry['state'] ?? []), ...($stop === null ? [] : ['initial_stop' => $stop, 'initial_risk' => $quantity * ($price - $stop)])],
+                'state' => [...($entry['state'] ?? []), ...($stop === null ? [] : ['initial_stop' => $stop, 'initial_risk' => $quantity * ($price - $stop)]), ...($market === [] ? [] : ['market' => $market])],
                 'entry_reason' => mb_substr((string) $entry['reason'], 0, 255),
                 'opened_at' => now(),
                 'checked_until' => $checkedUntil,
@@ -94,7 +99,9 @@ class StrategyBroker
             return false;
         }
 
-        DB::transaction(function () use ($position, $account, $token, $price, $notional, $at): void {
+        $market = $this->snapshot->take($token, $at);
+
+        DB::transaction(function () use ($position, $account, $token, $price, $notional, $at, $market): void {
             $costs = $this->swapCost($token, $notional);
             $quantity = $notional / $price;
             $account->update(['cash' => $account->cash - $notional - $costs, 'fees_paid' => $account->fees_paid + $costs]);
@@ -104,7 +111,7 @@ class StrategyBroker
                 'remaining' => $quantity,
                 'entry_price' => $price,
                 'cost_basis' => $notional + $costs,
-                'state' => [...$position->state, 'filled_at' => $at, 'initial_stop' => $position->stop, 'initial_risk' => $quantity * ($price - $position->stop)],
+                'state' => [...$position->state, 'filled_at' => $at, 'initial_stop' => $position->stop, 'initial_risk' => $quantity * ($price - $position->stop), ...($market === [] ? [] : ['market' => $market])],
                 'opened_at' => now()->setTimestamp($at),
                 'costs' => $costs,
                 'net_pnl' => -$costs,

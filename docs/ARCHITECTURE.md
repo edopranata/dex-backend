@@ -130,3 +130,7 @@ Menu Token Baru (`/new-pairs`, `NewPairsView.vue`; API `GET /api/new-pairs`, `/a
   - ukuran posisi tanpa stop: `stopless_share` × ekuitas;
   - `state.initial_stop` dan `state.initial_risk` disimpan saat masuk.
 - API: `GET /api/reports/strategy-accounts` dan `GET /api/reports/strategy-accounts/{key}` untuk halaman Akun strategi. Seleksi akun (`/api/reports/selection`) menambahkan `strategy_accounts` (R = `net_pnl` / `initial_risk`, drawdown dari `strategy_snapshots` ditambah ekuitas sekarang, `started_at`) serta `version_started_at` untuk akun auto-follow.
+
+## Kondisi pasar saat entry
+
+- Kondisi pasar saat entry akun strategi (sejak 29 Nov 2026, `App\Services\Strategies\MarketSnapshot`): `state.market` berisi `btc` (close harian vs SMA50 dan tren 4 jam dari klines Bybit, permintaan yang sama dengan filter BTC), `asset` (candle DEX token: SMA50 harian, tren 4 jam, ATR harian %), `fear_greed`, `corr_btc`, `beta_btc` (return 1 jam 72 jam). Akun auto-follow memakai hubungan BTC yang sudah disimpan di analisa sinyalnya. Tes memblokir permintaan HTTP sungguhan (`Http::preventStrayRequests`).

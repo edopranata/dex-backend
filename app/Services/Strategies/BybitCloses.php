@@ -16,7 +16,7 @@ class BybitCloses
     private const URL = 'https://api.bybit.id/v5/market/kline';
 
     /** Bybit interval per timeframe. */
-    private const INTERVALS = ['4h' => '240', '1d' => 'D'];
+    private const INTERVALS = ['1h' => '60', '4h' => '240', '1d' => 'D'];
 
     /**
      * Closes of the candles that closed by `until` (s), oldest first, or null.
