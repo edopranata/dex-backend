@@ -12,6 +12,7 @@ use App\Models\Signal;
 use App\Models\Token;
 use App\Models\TokenSecurityCheck;
 use App\Models\User;
+use App\Services\Analysis\BtcRelation;
 use App\Services\Analysis\MarketContext;
 use App\Services\Analysis\SignalEngine;
 use App\Services\Analysis\StrategyVersion;
@@ -108,7 +109,7 @@ test('analyses and signals record the strategy version and the market around the
         ->and($context['breadth'])->toMatchArray(['tokens' => 2, 'up_24h_pct' => 50.0]);
 
     $version = StrategyVersion::current();
-    expect($version)->toStartWith('v8-');
+    expect($version)->toStartWith('v9-');
 
     config(['market.analysis.weights.technical' => 0.4]);
     expect(StrategyVersion::current())->not->toBe($version);
@@ -225,7 +226,7 @@ test('the v4 rules can be set from the admin panel, and turning one off makes a 
 
     expect(config('market.analysis.buy_min_below_high_24h_pct'))->toEqual(0.0)
         ->and(config('market.analysis.buy_max_rise_24h_pct'))->toEqual(15.0)
-        ->and(StrategyVersion::current())->toStartWith('v8-')->not->toBe($before);
+        ->and(StrategyVersion::current())->toStartWith('v9-')->not->toBe($before);
 
     $this->actingAs($admin)->putJson('/api/admin/settings', ['values' => ['market.analysis.buy_max_rise_24h_pct' => -1]])->assertUnprocessable();
 });
@@ -233,7 +234,7 @@ test('the v4 rules can be set from the admin panel, and turning one off makes a 
 test('the v4 limits are part of the strategy version', function () {
     $version = StrategyVersion::current();
 
-    expect($version)->toStartWith('v8-');
+    expect($version)->toStartWith('v9-');
 
     config(['market.analysis.buy_max_rise_24h_pct' => 20.0]);
 
@@ -420,7 +421,7 @@ test('v6 holds a buy when the top ten holders own at least the limit, and skips 
 
 test('the v6 holder limit can be switched off and is part of the strategy version', function () {
     $version = StrategyVersion::current();
-    expect($version)->toStartWith('v8-');
+    expect($version)->toStartWith('v9-');
 
     config(['market.analysis.max_top10_holder_pct' => 0.0]);
     fakeTechnical(95);
@@ -603,6 +604,73 @@ test('v8 does not count a Buy analysis older than the limit, or a Hold, as the c
 test('the v8 limit is part of the strategy version', function () {
     $version = StrategyVersion::current();
     config(['market.analysis.previous_buy_max_minutes' => 30]);
+
+    expect(StrategyVersion::current())->not->toBe($version);
+});
+
+/** The market around an analysis with BTC's 4h trend, and the token's relation to BTC. */
+function fakeBtc(?string $trend, ?float $corr): void
+{
+    test()->mock(MarketContext::class, fn ($mock) => $mock->shouldReceive('snapshot')->andReturn([
+        'captured_at' => now()->toIso8601String(), 'fear_greed' => null,
+        'benchmarks' => ['BTC' => ['price' => 90000.0, 'change_24h' => -1.0, 'trend_4h' => $trend, 'as_of' => null]],
+        'breadth' => ['tokens' => 0, 'up_24h_pct' => null, 'avg_change_24h' => null],
+    ]));
+    test()->mock(BtcRelation::class, fn ($mock) => $mock->shouldReceive('measure')->andReturn($corr === null ? null
+        : ['corr' => $corr, 'beta' => 1.0, 'hours' => 72, 'token_change_24h' => null, 'btc_change_24h' => null, 'relative_24h' => null]));
+}
+
+test('v9 holds a Strong Buy on a token that follows BTC while BTC is not rising, and keeps it as a shadow', function () {
+    config(['market.analysis.btc_follower_skip_corr' => 0.1]);
+    fakeTechnical(95);
+    fakeBtc('bearish', 0.45);
+    $token = Token::factory()->create(['price_usd' => 1.0]);
+    TokenSecurityCheck::factory()->for($token)->create(['risk_score' => 100]);
+
+    $analysis = app(SignalEngine::class)->analyze($token);
+
+    expect($analysis->recommendation)->toBe(Recommendation::StrongBuy)
+        ->and($token->signals()->count())->toBe(0)
+        ->and($analysis->reasons[0])->toContain('(v9)')
+        ->and(ShadowSignal::query()->where('rule', ShadowSignal::BTC_FOLLOWER)->sole())->metric->toEqual(0.45)
+        ->and(ShadowSignal::query()->where('rule', ShadowSignal::V7_RULE)->count())->toBe(1);
+});
+
+test('v9 trades the Strong Buy when BTC is rising, or when the relation to BTC is unknown', function (?string $trend, ?float $corr) {
+    config(['market.analysis.btc_follower_skip_corr' => 0.1]);
+    fakeTechnical(95);
+    fakeBtc($trend, $corr);
+    $token = Token::factory()->create(['price_usd' => 1.0]);
+    TokenSecurityCheck::factory()->for($token)->create(['risk_score' => 100]);
+
+    app(SignalEngine::class)->analyze($token);
+
+    expect($token->signals()->count())->toBe(1)
+        ->and(ShadowSignal::query()->where('rule', ShadowSignal::BTC_FOLLOWER)->exists())->toBeFalse();
+})->with([
+    'BTC naik' => ['bullish', 0.6],
+    'korelasi tidak diketahui' => ['bearish', null],
+    'tren BTC tidak diketahui' => [null, 0.6],
+    'tidak ikut BTC' => ['bearish', 0.05],
+]);
+
+test('v8 runs beside v9 as a shadow of the Strong Buys that follow a Buy analysis', function () {
+    config(['market.analysis.btc_follower_skip_corr' => 0.0, 'market.analysis.shadow_v8_previous_minutes' => 20]);
+    fakeTechnical(95);
+    $token = Token::factory()->create(['price_usd' => 1.0]);
+    TokenSecurityCheck::factory()->for($token)->create(['risk_score' => 100]);
+
+    $first = app(SignalEngine::class)->analyze($token);
+    $this->travel(15)->minutes();
+    $second = app(SignalEngine::class)->analyze($token);
+
+    expect(ShadowSignal::query()->where('rule', ShadowSignal::V8_RULE)->pluck('analysis_id')->all())->toBe([$second->id])
+        ->and($token->signals()->first()->analysis_id)->toBe($first->id);
+});
+
+test('the BTC follower limit is part of the strategy version', function () {
+    $version = StrategyVersion::current();
+    config(['market.analysis.btc_follower_skip_corr' => 0.3]);
 
     expect(StrategyVersion::current())->not->toBe($version);
 });

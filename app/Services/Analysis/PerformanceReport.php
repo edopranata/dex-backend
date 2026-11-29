@@ -31,7 +31,7 @@ class PerformanceReport
     public const SHADOW_PAGE = 50;
 
     /** The groups of the shadow signal table: the v6 holder rule pair, and the Buys split by the BTC 4h trend. */
-    public const SHADOW_GROUPS = [ShadowSignal::ACCEPTED, ShadowSignal::HELD_BY_HOLDERS, ShadowSignal::HIGH_SCORE, ShadowSignal::FIRST_BUY, ShadowSignal::V7_RULE, 'buy_btc_rising', 'buy_btc_not_rising'];
+    public const SHADOW_GROUPS = [ShadowSignal::ACCEPTED, ShadowSignal::HELD_BY_HOLDERS, ShadowSignal::HIGH_SCORE, ShadowSignal::FIRST_BUY, ShadowSignal::V7_RULE, ShadowSignal::V8_RULE, ShadowSignal::BTC_FOLLOWER, 'buy_btc_rising', 'buy_btc_not_rising'];
 
     /** @var array<int, array<string, mixed>> The market at entry per signal id, read once per report. */
     private array $signalMarket = [];

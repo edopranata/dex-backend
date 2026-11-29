@@ -51,8 +51,20 @@ class ShadowSignal extends Model
      */
     public const V7_RULE = 'v7_rule';
 
+    /**
+     * v8 running beside v9 (owner, 30 Nov 2026): every Strong Buy the v8 rule would trade (the v7 rule plus a Buy or
+     * Strong Buy analysis in the 20 minutes before), followed with the v7/v8 exit.
+     */
+    public const V8_RULE = 'v8_rule';
+
+    /**
+     * v9 (30 Nov 2026): a Strong Buy held back because the token follows BTC while BTC's 4h trend is not up, with the
+     * correlation as the metric.
+     */
+    public const BTC_FOLLOWER = 'btc_follower';
+
     /** Rules followed with the v7 exit on top of the stop, the targets and the time limit. */
-    public const EXITS_ON_DOWNGRADE = [self::V7_RULE];
+    public const EXITS_ON_DOWNGRADE = [self::V7_RULE, self::V8_RULE, self::BTC_FOLLOWER];
 
     public const PENDING = 'pending';
 

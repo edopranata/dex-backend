@@ -105,8 +105,17 @@ class SignalEngine
         $previous = $token->analyses()->latest()->first();
         $firstBuy = $levels !== [] && ! $tooHighScore && $this->unconfirmed($recommendation, $previous, $config);
 
+        // v9: the BTC relation and the market are read before the decision, which needs them.
+        $marketContext = $this->marketContext->snapshot();
+        $btcRelation = $this->btcRelation->measure($token);
+        $tradable = $levels !== [] && ! $tooHighScore && in_array($recommendation->value, $config['signal_recommendations'], true);
+        $btcHeld = $tradable && ! $firstBuy && $this->followsFallingBtc($btcRelation, $marketContext, $config);
+        // v8 beside v9: what v8 would have traded (owner, 30 Nov 2026).
+        $v8Rule = $tradable && ! $this->unconfirmed($recommendation, $previous, ['previous_buy_max_minutes' => (int) ($config['shadow_v8_previous_minutes'] ?? 20)] + $config);
+
         $reasons = array_values(array_filter([
             $overrideReason,
+            $btcHeld ? sprintf('Token ikut BTC (korelasi %s) saat tren 4 jam BTC tidak naik: Strong Buy tidak dijadikan sinyal (v9).', number_format((float) $btcRelation['corr'], 2, ',', '.')) : null,
             $tooHighScore ? sprintf('Skor %d di atas batas sinyal %d: Strong Buy dengan skor setinggi ini rata-rata rugi di v3, v4, dan v6, jadi tidak dijadikan sinyal (v7).', $finalScore, (int) $config['strong_buy_max_score'] - 1) : null,
             $firstBuy ? 'Analisa sebelumnya bukan Buy atau Strong Buy: Strong Buy pertama tidak dijadikan sinyal, sinyal menunggu analisa berikutnya yang masih Strong Buy (v8).' : null,
             ...array_map(fn (string $r): string => "[Teknikal] {$r}", $technical['reasons']),
@@ -129,7 +138,7 @@ class SignalEngine
         $analysis = $token->analyses()->create([
             'timeframe' => $config['timeframe'],
             'strategy_version' => $strategyVersion,
-            'market_context' => $this->marketContext->snapshot(),
+            'market_context' => $marketContext,
             'recommendation' => $recommendation,
             'final_score' => $finalScore,
             'technical_score' => $scores['technical'],
@@ -145,8 +154,8 @@ class SignalEngine
                 'sentiment' => $sentiment['metrics'],
                 'onchain' => $onchain['metrics'],
                 'fundamental' => $fundamental['metrics'],
-                // Recorded only: no rule uses it yet (shadow A and B in the performance report).
-                'btc' => $this->btcRelation->measure($token),
+                // v9 holds a Strong Buy on it (btc_follower_skip_corr); shadow A and B in the performance report.
+                'btc' => $btcRelation,
             ],
             'reasons' => $reasons,
             'summary' => $summary['summary'],
@@ -168,12 +177,20 @@ class SignalEngine
             $this->recordShadow($token, $analysis, ShadowSignal::FIRST_BUY, $recommendation, $levels, (float) $finalScore);
         }
 
-        // v7 beside v8: what v7 would have traded, confirmed or not (owner, 27 Nov 2026).
-        if ($levels !== [] && ! $tooHighScore && in_array($recommendation->value, $config['signal_recommendations'], true)) {
+        // v7 beside v8 and v9: what v7 would have traded, confirmed or not (owner, 27 Nov 2026).
+        if ($tradable) {
             $this->recordShadow($token, $analysis, ShadowSignal::V7_RULE, $recommendation, $levels, (float) $finalScore);
         }
 
-        if ($levels !== [] && ! $tooHighScore && ! $firstBuy && in_array($recommendation->value, config('market.analysis.signal_recommendations'), true)) {
+        if ($v8Rule) {
+            $this->recordShadow($token, $analysis, ShadowSignal::V8_RULE, $recommendation, $levels, (float) $finalScore);
+        }
+
+        if ($btcHeld) {
+            $this->recordShadow($token, $analysis, ShadowSignal::BTC_FOLLOWER, $recommendation, $levels, round((float) $btcRelation['corr'], 2));
+        }
+
+        if ($tradable && ! $firstBuy && ! $btcHeld) {
             $signal = $token->withMembershipLock(function () use ($token, $analysis, $recommendation, $strategyVersion, $levels): ?Signal {
                 if (! $token->isInMarket() || $token->signals()->open()->exists()) {
                     return null;
@@ -314,6 +331,23 @@ class SignalEngine
         }
 
         return $previous === null || ! $previous->recommendation->isBullish() || $previous->created_at->lt(now()->subMinutes($minutes));
+    }
+
+    /**
+     * v9: the token follows BTC (correlation of 1h returns at least `btc_follower_skip_corr`) while BTC's 4h trend is
+     * known and not bullish. Unknown correlation or trend never holds a signal; 0 switches the rule off.
+     *
+     * @param  array{corr?: float|null}|null  $relation
+     * @param  array<string, mixed>  $marketContext
+     * @param  array<string, mixed>  $config
+     */
+    private function followsFallingBtc(?array $relation, array $marketContext, array $config): bool
+    {
+        $limit = (float) ($config['btc_follower_skip_corr'] ?? 0);
+        $corr = $relation['corr'] ?? null;
+        $trend = $marketContext['benchmarks']['BTC']['trend_4h'] ?? null;
+
+        return $limit > 0 && is_numeric($corr) && (float) $corr >= $limit && $trend !== null && $trend !== 'bullish';
     }
 
     /**

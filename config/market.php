@@ -623,7 +623,7 @@ return [
 
     'analysis' => [
         // Naikkan saat logika strategi berubah (perubahan bobot/ambang otomatis menambah hash di versi).
-        'strategy_version' => 'v8',
+        'strategy_version' => 'v9',
         'timeframe' => '1h',
         'trend_timeframe' => '4h',
         'weights' => [
@@ -717,7 +717,15 @@ return [
         // most this many minutes earlier (analyses run every 15 minutes), was Buy or Strong Buy too. The rest is
         // followed as shadow `first_buy`. Shadow "Hanya entry yang analisa sebelumnya juga Buy": v6 +11,36R (32
         // signals), v7 +1,12R (31; the 16 kept +3,97R). 0 = off.
-        'previous_buy_max_minutes' => (int) env('SIGNAL_PREVIOUS_BUY_MAX_MINUTES', 20),
+        // v9 (review v8 30 Nov 2026, owner): off. The Strong Buys v8 skipped did better than the ones it took (-0.09R
+        // against -0.19R per signal with the same exit, 29 each); v8 itself is followed as shadow `v8_rule`.
+        'previous_buy_max_minutes' => (int) env('SIGNAL_PREVIOUS_BUY_MAX_MINUTES', 0),
+        'shadow_v8_previous_minutes' => 20,
+        // v9 (owner, 30 Nov 2026): no signal from a Strong Buy on a token that follows BTC (correlation of 1h returns over
+        // 72 hours at least this much) while BTC's 4h trend is known and not up; kept as shadow `btc_follower`. Unknown
+        // correlation or trend: the signal is made. Shadow of the same rule improved both samples: v7 +0.90R over 31
+        // signals, v8 +6.76R over 30 (the 10 left +1.00R). 0 = off.
+        'btc_follower_skip_corr' => (float) env('SIGNAL_BTC_FOLLOWER_SKIP_CORR', 0.1),
     ],
 
     /*
