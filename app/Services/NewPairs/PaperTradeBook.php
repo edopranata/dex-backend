@@ -18,7 +18,13 @@ class PaperTradeBook
      */
     public function open(NewPair $pair, string $strategy, array $context = []): ?NewPairTrade
     {
-        if ($pair->price_usd === null || $pair->price_usd <= 0 || $pair->trades()->where('strategy', $strategy)->exists()) {
+        $config = config('market.new_pairs');
+
+        // A price below min_price_usd loses its digits in the 18-decimal columns (0 at 1e-19, which once stopped every
+        // pool from ending), and a pool already drained below min_liquidity_usd at the sample cannot be bought.
+        if ($pair->price_usd === null || $pair->price_usd < $config['min_price_usd']
+            || ($pair->liquidity_usd !== null && $pair->liquidity_usd < $config['min_liquidity_usd'])
+            || $pair->trades()->where('strategy', $strategy)->exists()) {
             return null;
         }
 
@@ -29,7 +35,7 @@ class PaperTradeBook
             'status' => NewPairTrade::OPEN,
             'entry_at' => now(),
             'entry_price' => $price,
-            'stop_price' => $price * (1 - config('market.new_pairs.stop_pct') / 100),
+            'stop_price' => $price * (1 - $config['stop_pct'] / 100),
             'pool_age_minutes' => (int) round($pair->ageMinutes()),
             'liquidity_usd' => $pair->liquidity_usd,
             'high_price' => $price,
@@ -106,6 +112,13 @@ class PaperTradeBook
      */
     public function close(NewPairTrade $trade, float $price, string $reason): void
     {
+        // Opened before min_price_usd existed with a price stored as 0: closed without a result, left out of the report.
+        if ($trade->entry_price <= 0) {
+            $trade->fill(['status' => NewPairTrade::CLOSED, 'exit_at' => now(), 'exit_price' => $price, 'exit_reason' => 'harga_tidak_valid', 'gross_pct' => null, 'net_pct' => null])->save();
+
+            return;
+        }
+
         $levels = count(config('market.new_pairs.take_profit_pct'));
         $left = 1 - $trade->tp_hit / $levels;
         $gross = $trade->realized_pct + $left * ($price / $trade->entry_price - 1) * 100;

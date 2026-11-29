@@ -19,6 +19,7 @@ class NewPairReport
     {
         $trades = NewPairTrade::query()
             ->join('new_pairs', 'new_pairs.id', '=', 'new_pair_trades.new_pair_id')
+            ->where(fn ($q) => $q->where('new_pair_trades.status', NewPairTrade::OPEN)->orWhereNotNull('new_pair_trades.net_pct'))
             ->get(['new_pair_trades.strategy', 'new_pair_trades.status', 'new_pair_trades.net_pct', 'new_pairs.chain_id']);
 
         $strategies = collect(NewPairTrade::STRATEGIES)->map(fn (string $label, string $key): array => [

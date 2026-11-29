@@ -235,3 +235,28 @@ test('the summary splits results per chain and counts rug pulls and pulled liqui
         ->and(collect($summary['by_chain'])->firstWhere('chain_id', 'solana'))->toMatchArray(['closed' => 1, 'rug_rate' => 0])
         ->and(collect($summary['pairs']['chains'])->firstWhere('chain_id', 'base'))->toMatchArray(['total' => 2, 'done' => 2, 'liquidity_pulled' => 1, 'liquidity_pulled_pct' => 50]);
 });
+
+test('no paper trade opens on a price too small to store or on a pool already drained at the sample', function () {
+    $tiny = NewPair::factory()->create(['pair_address' => 'PairTiny', 'pool_created_at' => now()->subMinutes(30)]);
+    $drained = NewPair::factory()->create(['pair_address' => 'PairDrained', 'pool_created_at' => now()->subMinutes(30), 'first_liquidity_usd' => 12_000]);
+    fakeNewPairFeeds(['PairTiny' => ['priceUsd' => '0.0000000000000000001'], 'PairDrained' => ['priceUsd' => '0.5', 'liquidity' => ['usd' => 4_000]]]);
+
+    $this->artisan('newpairs:track')->assertSuccessful();
+
+    expect(NewPairTrade::query()->count())->toBe(0);
+});
+
+test('a trade stored with a zero entry price closes without a result and does not stop other pools from ending', function () {
+    $broken = NewPair::factory()->create(['pair_address' => 'PairBroken', 'first_seen_at' => now()->subHours(26), 'last_sample_at' => now()->subHours(2), 'price_usd' => 0]);
+    $broken->trades()->create(['strategy' => 'first_seen', 'status' => 'open', 'entry_at' => now()->subHours(26), 'entry_price' => 0, 'stop_price' => 0, 'high_price' => 0, 'low_price' => 0]);
+    $gone = NewPair::factory()->create(['pair_address' => 'PairGone2', 'first_seen_at' => now()->subHours(3), 'last_sample_at' => now()->subMinutes(61), 'price_usd' => 0.5]);
+    fakeNewPairFeeds([]);
+
+    $this->artisan('newpairs:track')->assertSuccessful();
+
+    expect($broken->trades()->sole())->status->toBe('closed')->exit_reason->toBe('harga_tidak_valid')->net_pct->toBeNull()
+        ->and($broken->fresh()->status)->toBe('done')
+        ->and($gone->fresh()->status)->toBe('done');
+    $user = User::factory()->create();
+    $this->actingAs($user)->getJson('/api/new-pairs/summary')->assertOk()->assertJsonPath('strategies.0.closed', 0);
+});

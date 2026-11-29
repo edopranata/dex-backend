@@ -71,8 +71,13 @@ class NewPairTracker
             }
         }
 
+        // Each pool on its own, so one that fails cannot keep the others (and the list's free places) from ending.
         foreach ($pairs as $pair) {
-            $result['ended'] += $this->endIfFinished($pair) ? 1 : 0;
+            try {
+                $result['ended'] += $this->endIfFinished($pair) ? 1 : 0;
+            } catch (Throwable $e) {
+                Log::warning("Token Baru: akhir pemantauan {$pair->symbol} gagal: ".mb_substr($e->getMessage(), 0, 200));
+            }
         }
 
         return $result;

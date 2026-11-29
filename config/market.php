@@ -734,6 +734,9 @@ return [
         // Di bawah umur ini pool hanya dipantau (TOO_EARLY di dokumen), belum boleh entry.
         'min_entry_age_minutes' => 5,
         'min_liquidity_usd' => 10_000,
+        // Trade kertas tidak dibuka di bawah harga ini: kolom harga menyimpan 18 desimal, jadi 1e-12 masih punya 6 angka
+        // bermakna. Sebelum 29 Nov 2026 harga 1e-19 tersimpan 0 dan membuat langkah akhir pemantauan gagal tiap menit.
+        'min_price_usd' => 1e-12,
         // Pair yang dipantau sekaligus; pair baru ditolak saat penuh.
         'max_tracked' => (int) env('NEW_PAIRS_MAX_TRACKED', 150),
         'bar_seconds' => 300,
