@@ -195,6 +195,30 @@ test('martingale rounds skip Ethereum tokens, and the next most liquid token tak
     expect(StrategyPosition::query()->pluck('token_id')->sort()->values()->all())->toBe(collect([$this->token->id, $base->id])->sort()->values()->all());
 });
 
+test('a coin traded in two pools is entered once, in its most liquid pool', function () {
+    StubStrategy::$entry = ['reason' => 'uji', 'stop' => 0.9];
+    $address = '0xAcfE6019Ed1A7Dc6f7B508C02d1b04ec88cC21bf';
+    $deep = Token::factory()->create(['chain_id' => 'base', 'token_address' => $address, 'price_usd' => 1.0, 'price_updated_at' => now(), 'liquidity_usd' => 7_000_000]);
+    $shallow = Token::factory()->create(['chain_id' => 'base', 'token_address' => strtolower($address), 'price_usd' => 1.0, 'price_updated_at' => now(), 'liquidity_usd' => 2_800_000]);
+    hourCandles($deep);
+    hourCandles($shallow);
+
+    app(StrategyRunner::class)->run();
+
+    expect(StrategyPosition::query()->whereIn('token_id', [$deep->id, $shallow->id])->pluck('token_id')->all())->toBe([$deep->id]);
+
+    // A position already held in the other pool blocks the coin too, even when that pool becomes the deeper one.
+    StrategyPosition::query()->where('token_id', $deep->id)->update(['token_id' => $shallow->id]);
+    $shallow->update(['liquidity_usd' => 9_000_000]);
+    $this->travelTo(CarbonImmutable::parse('2026-11-28 09:10:00', 'UTC'));
+    foreach ([$deep, $shallow] as $pool) {
+        Candle::factory()->for($pool)->create(['timeframe' => '1h', 'open_time' => CarbonImmutable::parse('2026-11-28 08:00', 'UTC')->timestamp]);
+    }
+    app(StrategyRunner::class)->run();
+
+    expect(StrategyPosition::query()->whereIn('token_id', [$deep->id, $shallow->id])->count())->toBe(1);
+});
+
 /**
  * Bybit spot daily klines of BTCUSDT (newest first, as the API returns them): 50 days up to `lastDay` closing at
  * `closes`, plus the day still running.

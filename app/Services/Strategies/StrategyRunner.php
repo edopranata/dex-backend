@@ -220,7 +220,9 @@ class StrategyRunner
     {
         $holding = StrategyPosition::query()->where('strategy_account_id', $account->id)
             ->whereIn('status', [StrategyPosition::PENDING, StrategyPosition::OPEN]);
-        if ((clone $holding)->where('token_id', $token->id)->exists() || (clone $holding)->count() >= (int) config('market.strategy_accounts.max_positions')) {
+        // One position per coin: another pool of the same token counts as the same coin (29 Nov 2026 audit: VVV twice).
+        $held = Token::query()->whereIn('id', (clone $holding)->pluck('token_id'))->get(['id', 'chain_id', 'token_address']);
+        if ($held->contains(fn (Token $other): bool => self::coin($other) === self::coin($token)) || $held->count() >= (int) config('market.strategy_accounts.max_positions')) {
             return 0;
         }
 
@@ -273,7 +275,9 @@ class StrategyRunner
 
     /**
      * Tokens with a 1h candle of the hour that just closed and at least min_liquidity_usd of liquidity; benchmarks are
-     * left out (only the trend and benchmark accounts trade them).
+     * left out (only the trend and benchmark accounts trade them). A coin traded in several pools is decided in its
+     * most liquid pool only, so it is never held twice (29 Nov 2026 audit); when that pool has no fresh candle, the
+     * coin waits rather than switching pools.
      *
      * @return list<Token>
      */
@@ -287,6 +291,22 @@ class StrategyRunner
             ->where('liquidity_usd', '>=', (float) config('market.strategy_accounts.min_liquidity_usd'))
             ->orderBy('id')->get();
 
-        return $tokens->all();
+        $pools = Token::query()->whereIn('token_address', $tokens->pluck('token_address')->unique())->whereNotIn('id', $benchmarks)
+            ->get(['id', 'chain_id', 'token_address', 'liquidity_usd']);
+        $best = $pools->groupBy(fn (Token $pool): string => self::coin($pool))
+            ->map(fn (Collection $group): int => $group->sortByDesc('liquidity_usd')->first()->id);
+
+        return $tokens->filter(fn (Token $token): bool => ($best[self::coin($token)] ?? $token->id) === $token->id)->values()->all();
+    }
+
+    /**
+     * The coin a pool trades: its chain and token address (EVM addresses compared without case; Solana's are
+     * case-sensitive).
+     */
+    private static function coin(Token $token): string
+    {
+        $address = (string) $token->token_address;
+
+        return $token->chain_id.':'.(str_starts_with($address, '0x') ? strtolower($address) : $address);
     }
 }
