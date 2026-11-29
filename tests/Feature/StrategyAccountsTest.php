@@ -194,6 +194,19 @@ test('a martingale round adds 1.5 times more 2% lower and sells everything 1.5% 
         ->and($position->gross_pnl)->toBeGreaterThan(0);
 });
 
+test('a token taken off the Market starts no new position, however liquid', function () {
+    config([
+        'market.strategy_accounts.strategies' => ['martingale_long' => ['class' => MartingaleLong::class, 'label' => 'Martingale', 'kind' => 'experiment']],
+        'market.strategy_accounts.martingale' => ['tokens' => 2, 'step_pct' => 0.02, 'multiplier' => 1.5, 'adds' => 8, 'take_profit_pct' => 0.015, 'exclude_chains' => []],
+    ]);
+    $removed = Token::factory()->create(['chain_id' => 'solana', 'is_active' => false, 'price_usd' => 1.0, 'price_updated_at' => now(), 'liquidity_usd' => 90_000_000]);
+    hourCandles($removed);
+
+    app(StrategyRunner::class)->run();
+
+    expect(StrategyPosition::query()->pluck('token_id')->all())->toBe([$this->token->id]);
+});
+
 test('martingale rounds skip Ethereum tokens, and the next most liquid token takes the slot', function () {
     config([
         'market.strategy_accounts.strategies' => ['martingale_long' => ['class' => MartingaleLong::class, 'label' => 'Martingale', 'kind' => 'experiment']],

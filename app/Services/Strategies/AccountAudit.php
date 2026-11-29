@@ -16,8 +16,8 @@ use Throwable;
  *    at that time still gives a setup;
  *  - exits by stop or target: the sale at the level or past it (state.sales), the exit candle touching it, and (level
  *    never moved) no earlier 15m candle touching it;
- *  - open positions: no 15m candle of the last two hours (to 30 minutes ago) through the stop or target, none past
- *    its time limit by more than an hour.
+ *  - open positions: no 15m candle of the last two hours (to 30 minutes ago) through the stop or target, candles not
+ *    stopped for more than three hours (a token off the Market: ARK 29 Nov), none past its time limit by more than an hour.
  * Auto-follow accounts are audited by audit/dex.php (sections 1, 3, 4). Events of the last 30 minutes wait. Read only.
  */
 class AccountAudit
@@ -80,7 +80,8 @@ class AccountAudit
         }
         if (! $limit) {
             [$low, $high] = $this->range($position->token_id, $at - 1800, $at + 900);
-            $price = (float) $position->entry_price;
+            // A martingale's entry_price becomes the average after its adds; its first order is state.first.
+            $price = (float) ($position->state['first'] ?? $position->entry_price);
             if ($low !== null && ($price < $low * (1 - self::LEEWAY) || $price > $high * (1 + self::LEEWAY))) {
                 $issues[] = sprintf('%s #%d: harga masuk %s di luar candle %s-%s', $symbol, $position->id, $price, $low, $high);
             }
@@ -161,6 +162,10 @@ class AccountAudit
                 $issues[] = sprintf('%s #%d: masih terbuka padahal candle %s UTC melewati target %s', $symbol, $position->id, gmdate('d M H:i', $bar->open_time), $target);
                 break;
             }
+        }
+        $last = Candle::query()->where('token_id', $position->token_id)->where('timeframe', '15m')->max('open_time');
+        if ($last === null || $now - (int) $last > 3 * 3600) {
+            $issues[] = sprintf('%s #%d: candle 15 menit berhenti sejak %s, posisi tidak bisa dinilai', $symbol, $position->id, $last === null ? 'awal' : gmdate('d M H:i', (int) $last).' UTC');
         }
         if ($strategy->maxHours() > 0 && $now - $position->opened_at->getTimestamp() > $strategy->maxHours() * 3600 + 3600) {
             $issues[] = sprintf('%s #%d: lewat batas %d jam', $symbol, $position->id, $strategy->maxHours());

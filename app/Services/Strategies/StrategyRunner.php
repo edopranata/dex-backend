@@ -332,7 +332,9 @@ class StrategyRunner
         $benchmarks = collect($this->benchmarks->names())->map(fn (string $name): ?int => $this->benchmarks->find($name)?->id)->filter();
 
         /** @var Collection<int, Token> $tokens */
-        $tokens = Token::query()->whereIn('id', $fresh)->whereNotIn('id', $benchmarks)
+        // Market tokens only (29 Nov 2026 audit): a token taken off the Market keeps its candles while a position is
+        // open, but late and patchy (HYPE, ARK), so the martingale must not start new rounds on it.
+        $tokens = Token::query()->whereIn('id', $fresh)->whereNotIn('id', $benchmarks)->where('is_active', true)
             ->where('liquidity_usd', '>=', (float) config('market.strategy_accounts.min_liquidity_usd'))
             ->orderBy('id')->get();
 
