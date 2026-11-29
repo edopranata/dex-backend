@@ -2,6 +2,7 @@
 
 namespace App\Services\Strategies;
 
+use App\Models\BlockedSetup;
 use App\Models\Candle;
 use App\Models\StrategyAccount;
 use App\Models\StrategyPosition;
@@ -226,8 +227,13 @@ class StrategyRunner
             return 0;
         }
 
+        $context->failedFilters = [];
         $entry = $strategy->entry($token, $context);
         if ($entry === null) {
+            if ($context->failedFilters !== []) {
+                $this->recordBlocked($account, $strategy, $token, $context);
+            }
+
             return 0;
         }
 
@@ -240,6 +246,28 @@ class StrategyRunner
         $lastQuarter = intdiv($context->now, 900) * 900 - 900;
 
         return $this->broker->open($account, $token, $entry, $price, $this->broker->equity($account), $lastQuarter) === null ? 0 : 1;
+    }
+
+    /**
+     * A setup a BTC filter held back: asked again with the filters passing, and kept with the filters that blocked it
+     * and the plan (stop, target), so the review can tell what the filter saved or cost (owner, 29 Nov 2026).
+     */
+    private function recordBlocked(StrategyAccount $account, Strategy $strategy, Token $token, StrategyContext $context): void
+    {
+        $reasons = array_values(array_unique($context->failedFilters));
+        $setup = rescue(fn (): ?array => $strategy->entry($token, $context->withoutFilters()));
+        if ($setup === null) {
+            return;
+        }
+
+        BlockedSetup::query()->create([
+            'strategy_account_id' => $account->id,
+            'token_id' => $token->id,
+            'price' => $this->broker->lastPrice($token, 0.0) ?: null,
+            'reasons' => $reasons,
+            'entry' => ['side' => 'long', ...array_intersect_key($setup, array_flip(['reason', 'stop', 'stop_pct', 'take_profit', 'take_profit_pct', 'take_profit_r', 'limit']))],
+            'blocked_at' => now(),
+        ]);
     }
 
     /**

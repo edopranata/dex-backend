@@ -2,6 +2,7 @@
 
 namespace App\Services\Notifications;
 
+use App\Models\BlockedSetup;
 use App\Models\StrategyAccount;
 use App\Models\StrategyPosition;
 use App\Models\User;
@@ -74,6 +75,13 @@ class WeeklyReport
 
         if ($idle !== []) {
             $lines[] = 'Belum pernah masuk ('.count($idle).'): '.e(implode(', ', $idle));
+        }
+
+        // Setups a BTC filter held back this week (the review asks whether following BTC's trend helps).
+        $blocked = BlockedSetup::query()->where('blocked_at', '>=', $since)->get(['strategy_account_id'])->countBy('strategy_account_id');
+        if ($blocked->isNotEmpty()) {
+            $keys = StrategyAccount::query()->whereIn('id', $blocked->keys())->pluck('key', 'id');
+            $lines[] = 'Ditahan filter BTC minggu ini: '.e($blocked->sortDesc()->map(fn (int $n, int $id): string => ($keys[$id] ?? $id)." {$n}")->implode(', '));
         }
         $lines[] = '';
         $lines[] = '<i>trade minggu ini/total · profit (auto-follow: lot versi ini; akun strategi: sejak mulai, % modal) · R per trade · drawdown · biaya (% modal)</i>';

@@ -95,9 +95,38 @@ class StrategyContext
         return $this->daily[$name];
     }
 
+    /** @var list<string> The BTC filters that said no since the runner last cleared this (blocked-setup log). */
+    public array $failedFilters = [];
+
+    /** With filters bypassed (withoutFilters) they pass, so the runner can see the setup a filter held back. */
+    private bool $bypass = false;
+
+    /**
+     * A copy where the BTC filters pass (and still note what they would have blocked), for the blocked-setup log
+     * (owner, 29 Nov 2026: does following BTC's trend help?). The trend accounts read aboveDailySma50() directly and are
+     * not logged: holding cash below the SMA50 is their rule, not a held-back setup.
+     */
+    public function withoutFilters(): self
+    {
+        $copy = clone $this;
+        $copy->bypass = true;
+        $copy->failedFilters = [];
+
+        return $copy;
+    }
+
+    private function filter(bool $passes, string $reason): bool
+    {
+        if (! $passes) {
+            $this->failedFilters[] = $reason;
+        }
+
+        return $passes || $this->bypass;
+    }
+
     public function btcAboveDailySma50(): bool
     {
-        return $this->aboveDailySma50('BTC') === true;
+        return $this->filter($this->aboveDailySma50('BTC') === true, 'BTC di bawah SMA50 harian');
     }
 
     /**
@@ -112,7 +141,7 @@ class StrategyContext
             $this->btc4h = $last >= 0 && ($ema[$last] ?? null) !== null && $closes[$last] > $ema[$last];
         }
 
-        return $this->btc4h;
+        return $this->filter($this->btc4h, 'BTC di bawah EMA200 4 jam');
     }
 
     private function bybit(): BybitCloses

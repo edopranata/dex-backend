@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\BlockedSetup;
 use App\Models\Candle;
 use App\Models\StrategyAccount;
 use App\Models\StrategyPosition;
@@ -33,6 +34,17 @@ class StubStrategy extends BaseStrategy
     public function entry(Token $token, StrategyContext $context): ?array
     {
         return static::$entry;
+    }
+}
+
+/**
+ * A rule that enters only while BTC is above its daily SMA50, as the BTC-filtered rules do.
+ */
+class BtcFilteredStub extends StubStrategy
+{
+    public function entry(Token $token, StrategyContext $context): ?array
+    {
+        return $context->btcAboveDailySma50() ? static::$entry : null;
     }
 }
 
@@ -347,4 +359,19 @@ test('the strategy accounts page lists each account with its equity and its posi
         ->and($accounts[0]['equity'])->toBeLessThan(10_000)->toBeGreaterThan(9_990)
         ->and($positions[0])->toMatchArray(['status' => 'open', 'entry_price' => 1, 'stop' => 0.95, 'initial_stop' => 0.95, 'entry_reason' => 'uji']);
     $this->actingAs($user)->getJson('/api/reports/strategy-accounts/missing')->assertNotFound();
+});
+
+test('a setup the BTC filter holds back is kept with the filter and the plan, for the review', function () {
+    config(['market.strategy_accounts.strategies' => ['willy' => ['class' => BtcFilteredStub::class, 'label' => 'Uji', 'kind' => 'experiment']]]);
+    StubStrategy::$entry = ['reason' => 'uji', 'stop' => 0.9];
+    // BTC's daily closes falling to 27 Nov: under its SMA50.
+    Http::fake(['api.bybit.id/*' => Http::response(bybitDays(CarbonImmutable::parse('2026-11-27', 'UTC'), array_map(fn (int $k): float => 100_000 - 500 * $k, range(0, 49))))]);
+
+    app(StrategyRunner::class)->run();
+
+    $blocked = BlockedSetup::query()->sole();
+    expect(StrategyPosition::query()->exists())->toBeFalse()
+        ->and($blocked->token_id)->toBe($this->token->id)
+        ->and($blocked->reasons)->toBe(['BTC di bawah SMA50 harian'])
+        ->and($blocked->entry)->toMatchArray(['side' => 'long', 'stop' => 0.9]);
 });

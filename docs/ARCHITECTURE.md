@@ -137,4 +137,5 @@ Menu Token Baru (`/new-pairs`, `NewPairsView.vue`; API `GET /api/new-pairs`, `/a
 
 ## Laporan mingguan
 
+- Setup akun strategi yang ditahan filter BTC (sejak 29 Nov 2026): bila `entry()` kosong dan `btcAboveDailySma50` atau `btcAbove4hEma200` sempat menolak, runner menanyakan strateginya sekali lagi lewat `StrategyContext::withoutFilters()`; setup yang muncul disimpan di `blocked_setups` (akun, token, harga, filter, rencana) untuk review 10 minggu dan dihitung di laporan mingguan. Akun tren (`aboveDailySma50` langsung) tidak dicatat.
 - `app:weekly-report` (setiap Minggu 07.45 WIB, sejak 29 Nov 2026): laporan akun sistem untuk evaluasi 10 minggu ke Telegram. Isinya kondisi pasar, lalu per akun trade minggu ini/total, profit sejak mulai (% modal), R per trade, drawdown; akun strategi juga biaya (% modal), akun auto-follow dari lot versi strategi sekarang. Akun yang belum pernah masuk diringkas satu baris. `--print` hanya menampilkan; dipakai `audit/weekly.sh` di repo bersama.
