@@ -4,6 +4,7 @@ Terakhir diperbarui: 28 November 2026. Perbarui file ini di commit yang sama set
 
 ## Sekarang
 
+- **29 Nov 2026: Seleksi akun memakai profit % modal** (pemilik): win rate hanya ditampilkan; syarat R hanya untuk trade ber-stop. Lihat [DECISIONS.md](DECISIONS.md).
 - Berjalan di https://dexsim.tune-in.trade. Uang sungguhan belum ada: semua transaksi virtual.
 - Server: VPSMurah kanaka-vps (4 core, 8 GB, 80 GB NVMe) dengan IP dedicated sejak 13 Nov, Docker, Cloudflare Tunnel. Masa sewa sampai 1 Mar 2027 (diperpanjang 3 bulan 24 Nov 2026). Detail di `docs/INFRASTRUKTUR.md` repo bersama.
 - Produksi per 28 Nov 2026 11.46 WIB: backend 2afc8a4 (bayangan yang sudah masuk tetapi belum selesai menyimpan entry, jadi daftar Laporan menampilkannya "Berjalan", bukan "Menunggu entry"; siklus 11.50: 28 bayangan berjalan terisi entry-nya, error log 0). Halaman Laporan diperiksa dengan data produksi (tabel holder dan daftar `v7_rule`, render lokal). Sebelumnya 00.22 WIB: backend 4848f82 (alarm likuiditas hanya dibanding snapshot 23-30 jam; holder 20-36 jam), sebelumnya 00.10 WIB backend f33ea63 + frontend 68b9364 (bayangan `v7_rule`, migrasi isi mundur 139 baris). Diperiksa 00.30 WIB: container sehat, tanpa job gagal; `market:shadow-signals` dijalankan manual 00.12: 22 trade `v7_rule` selesai -4,10R (-0,19R per trade, cocok dengan rekonstruksi -4,00R dari 21), 115 overlap, 2 berjalan; STONK 00.26 Hold skor 60, on-chain 100 tanpa peringatan (00.11 dengan kode lama: Strong Sell, -54% terhadap snapshot 19 Nov; tidak ada yang memegang STONK). Pengguna IDX 1.

@@ -15,7 +15,7 @@ beforeEach(function () {
         User::autoFollower($key)->forceFill(['created_at' => now()->subDay()])->save();
     }
     // Through the admin settings, which the API applies on every request.
-    app(SettingsStore::class)->set(['market.selection.min_trades' => 2, 'market.selection.min_win_rate' => 50.0]);
+    app(SettingsStore::class)->set(['market.selection.min_trades' => 2]);
     $this->person = User::factory()->create();
 });
 
@@ -62,11 +62,12 @@ test('an account is judged on the lots of the current strategy version, with eve
 
     expect($row)->toMatchArray(['status' => 'active', 'closed' => 2, 'wins' => 2, 'losses' => 0, 'win_rate' => 100, 'reasons' => []])
         ->and($row['avg_r'])->toBeGreaterThan(2)
+        ->and($row['return_pct'])->toBeGreaterThan(0)
         ->and($row['all_versions'])->toMatchArray(['closed' => 3, 'win_rate' => 66.7])
         ->and(selectionOf('strong_buy'))->toMatchArray(['status' => 'insufficient', 'closed' => 0, 'reasons' => ['Baru 0 dari 2 lot selesai di versi ini']]);
 });
 
-test('a losing account fails on its R, and a drawdown in the equity history keeps it out too', function () {
+test('a losing account fails on its profit and its R, and a drawdown in the equity history keeps it out too', function () {
     // +2.93R once, -1.06R three times: about -0.06R per lot.
     selectedLot(won: true);
     selectedLot(won: false);
@@ -81,7 +82,8 @@ test('a losing account fails on its R, and a drawdown in the equity history keep
         ->and($row['win_rate'])->toEqual(25)
         ->and($row['drawdown_pct'])->toEqual(25)
         ->and($row['reasons'])->toHaveCount(3)
-        ->and($row['reasons'][0])->toBe('Win rate 25% di bawah 50%')
+        ->and($row['return_pct'])->toBeLessThan(0)
+        ->and($row['reasons'][0])->toStartWith('Profit -')
         ->and($row['reasons'][1])->toStartWith('Rata-rata −0,0')
         ->and($row['reasons'][2])->toBe('Drawdown 25% tidak di bawah 15%');
 });

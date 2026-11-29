@@ -271,9 +271,10 @@ test('the trend account holds cbBTC while BTC closes above its SMA50 and sells w
     Http::assertSentCount(2);
 });
 
-test('strategy accounts appear in the selection with their start, the benchmark left out', function () {
+test('strategy accounts appear in the selection with their start and profit, the benchmark left out', function () {
     app(SettingsStore::class)->set(['market.selection.min_trades' => 2]);
-    $account = StrategyAccount::factory()->create(['key' => 'willy', 'started_at' => '2026-11-28 18:00:00']);
+    // Net +25 on 10,000: +0.25%.
+    $account = StrategyAccount::factory()->create(['key' => 'willy', 'started_at' => '2026-11-28 18:00:00', 'cash' => 10_025]);
     StrategyAccount::factory()->create(['key' => 'hold_btc', 'kind' => 'benchmark']);
     foreach ([75.0, -50.0] as $net) {
         StrategyPosition::query()->create(['strategy_account_id' => $account->id, 'token_id' => $this->token->id, 'status' => 'closed', 'quantity' => 1000,
@@ -286,9 +287,9 @@ test('strategy accounts appear in the selection with their start, the benchmark 
     $rows = collect($response->json('strategy_accounts'))->keyBy('key');
 
     expect($rows->keys()->all())->toBe(['willy'])
-        ->and($rows['willy'])->toMatchArray(['status' => 'failed', 'closed' => 2, 'wins' => 1, 'losses' => 1, 'win_rate' => 50, 'avg_r' => 0.25, 'avg_pct' => 1.25])
+        ->and($rows['willy'])->toMatchArray(['status' => 'active', 'closed' => 2, 'wins' => 1, 'losses' => 1, 'win_rate' => 50, 'avg_r' => 0.25, 'avg_pct' => 1.25, 'return_pct' => 0.25])
         ->and($rows['willy']['started_at'])->toStartWith('2026-11-28T18:00:00')
-        ->and($rows['willy']['reasons'])->toBe(['Win rate 50% di bawah 80%']);
+        ->and($rows['willy']['reasons'])->toBe([]);
 });
 
 test('every ported rule reads DEX candles without errors on a 4h close', function () {

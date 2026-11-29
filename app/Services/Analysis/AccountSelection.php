@@ -15,7 +15,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Judges the auto-follow accounts against the selection limits in config market.selection (owner, 28 Nov 2026): enough
- * closed lots of the current strategy version, a win rate and an average R per lot after fees, gas and price impact,
+ * closed lots of the current strategy version, their profit as % of the starting balance (owner 29 Nov 2026: the win
+ * rate is shown, no longer required) and an average R per lot after fees, gas and price impact,
  * and an equity drawdown that counts the lots still open.
  *
  * A lot's R is the one AccountReport gives (realized P&L over the risk at entry, to the signal's stop). A lot wins above
@@ -35,7 +36,7 @@ class AccountSelection
     public function __construct(private AccountReport $report, private PortfolioSummary $portfolio, private StrategyBroker $broker) {}
 
     /**
-     * @return array{limits: array{min_trades: int, min_win_rate: float, min_avg_r: float, max_drawdown_pct: float}, version: string, accounts: list<array<string, mixed>>}
+     * @return array{limits: array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}, version: string, accounts: list<array<string, mixed>>}
      */
     public function build(): array
     {
@@ -66,27 +67,31 @@ class AccountSelection
     }
 
     /**
-     * @return array{min_trades: int, min_win_rate: float, min_avg_r: float, max_drawdown_pct: float}
+     * @return array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}
      */
     public static function limits(): array
     {
         return [
             'min_trades' => (int) config('market.selection.min_trades'),
-            'min_win_rate' => (float) config('market.selection.min_win_rate'),
+            'min_return_pct' => (float) config('market.selection.min_return_pct'),
             'min_avg_r' => (float) config('market.selection.min_avg_r'),
             'max_drawdown_pct' => (float) config('market.selection.max_drawdown_pct'),
         ];
     }
 
     /**
-     * @param  array{min_trades: int, min_win_rate: float, min_avg_r: float, max_drawdown_pct: float}  $limits
+     * @param  array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}  $limits
      * @return array<string, mixed>
      */
     private function judge(string $key, string $label, User $account, string $version, array $limits): array
     {
         $lots = $this->report->lots($account, null);
-        $current = $this->tally($lots->filter(fn (array $lot): bool => $lot['signal']['version'] === $version));
+        $versionLots = $lots->filter(fn (array $lot): bool => $lot['signal']['version'] === $version);
+        $current = $this->tally($versionLots);
         $drawdown = $this->drawdownPct($account);
+        // Profit of this version's lots (open ones at the price) over the starting balance.
+        $returnPct = round(((float) $versionLots->sum('pnl_usd') + (float) $versionLots->where('status', 'open')->sum('unrealized_usd'))
+            / max(1.0, (float) config('market.simulator.starting_balance')) * 100, 2);
         $closed = $current['closed'];
         $reasons = [];
 
@@ -94,13 +99,11 @@ class AccountSelection
             $status = self::INSUFFICIENT;
             $reasons[] = "Baru {$closed} dari {$limits['min_trades']} lot selesai di versi ini";
         } else {
-            if ($current['win_rate'] < $limits['min_win_rate']) {
-                $reasons[] = 'Win rate '.self::decimal($current['win_rate']).'% di bawah '.self::decimal($limits['min_win_rate']).'%';
+            if ($returnPct <= $limits['min_return_pct']) {
+                $reasons[] = 'Profit '.self::decimal($returnPct).'% tidak di atas '.self::decimal($limits['min_return_pct']).'%';
             }
 
-            if ($current['avg_r'] === null) {
-                $reasons[] = 'R per lot tidak bisa dihitung';
-            } elseif ($current['avg_r'] < $limits['min_avg_r']) {
+            if ($current['avg_r'] !== null && $current['avg_r'] < $limits['min_avg_r']) {
                 $reasons[] = 'Rata-rata '.self::signedR($current['avg_r']).' di bawah '.self::signedR($limits['min_avg_r']);
             }
 
@@ -119,6 +122,7 @@ class AccountSelection
             ...$current,
             'open' => $lots->where('status', 'open')->count(),
             'drawdown_pct' => $drawdown,
+            'return_pct' => $returnPct,
             'all_versions' => array_intersect_key($this->tally($lots), array_flip(['closed', 'win_rate', 'avg_r'])),
             'account_started_at' => $account->created_at?->toIso8601String(),
         ];
@@ -128,7 +132,7 @@ class AccountSelection
      * A strategy account from FutureSim (28 Nov 2026) on its closed positions, as FutureSim judges its own: R is the net
      * result over the risk at entry; a position without a stop has no R and counts as won above zero.
      *
-     * @param  array{min_trades: int, min_win_rate: float, min_avg_r: float, max_drawdown_pct: float}  $limits
+     * @param  array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}  $limits
      * @return array<string, mixed>
      */
     private function judgeStrategy(StrategyAccount $account, array $limits): array
@@ -143,7 +147,8 @@ class AccountSelection
         $tally = $this->tally($lots->values());
         $pcts = $closed->filter(fn (StrategyPosition $p): bool => $p->cost_basis > 0)->map(fn (StrategyPosition $p): float => $p->net_pnl / $p->cost_basis * 100);
         $drawdown = $this->strategyDrawdownPct($account);
-        [$status, $reasons] = $this->verdict($tally, $drawdown, $limits, 'trade selesai', partial: $tally['r_trades'] < $tally['closed']);
+        $returnPct = $account->starting_balance > 0 ? round(($this->broker->equity($account) / $account->starting_balance - 1) * 100, 2) : 0.0;
+        [$status, $reasons] = $this->verdict($tally, $drawdown, $returnPct, $limits, 'trade selesai', partial: $tally['r_trades'] < $tally['closed']);
 
         return [
             'key' => $account->key,
@@ -156,6 +161,7 @@ class AccountSelection
             'pending' => $positions->where('status', StrategyPosition::PENDING)->count(),
             'avg_pct' => $pcts->isEmpty() ? null : round((float) $pcts->avg(), 2),
             'drawdown_pct' => $drawdown,
+            'return_pct' => $returnPct,
             'started_at' => $account->started_at->toIso8601String(),
         ];
     }
@@ -164,10 +170,11 @@ class AccountSelection
      * Status and reasons from a tally and the drawdown.
      *
      * @param  array{closed: int, wins: int, even: int, losses: int, win_rate: float|null, avg_r: float|null, r_trades: int}  $tally
-     * @param  array{min_trades: int, min_win_rate: float, min_avg_r: float, max_drawdown_pct: float}  $limits
+     * @param  float  $returnPct  Profit since the start, % of the starting balance.
+     * @param  array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}  $limits
      * @return array{0: string, 1: list<string>}
      */
-    private function verdict(array $tally, float $drawdown, array $limits, string $unit, bool $partial = false): array
+    private function verdict(array $tally, float $drawdown, float $returnPct, array $limits, string $unit, bool $partial = false): array
     {
         $closed = $tally['closed'];
         if ($closed < $limits['min_trades']) {
@@ -175,15 +182,12 @@ class AccountSelection
         }
 
         $reasons = [];
-        if ($tally['win_rate'] < $limits['min_win_rate']) {
-            $reasons[] = 'Win rate '.self::decimal($tally['win_rate']).'% di bawah '.self::decimal($limits['min_win_rate']).'%';
+        if ($returnPct <= $limits['min_return_pct']) {
+            $reasons[] = 'Profit '.self::decimal($returnPct).'% tidak di atas '.self::decimal($limits['min_return_pct']).'%';
         }
-        if ($tally['avg_r'] === null) {
-            $reasons[] = 'Tanpa stop, R per trade tidak bisa dihitung';
-        } elseif ($partial) {
-            $reasons[] = 'Sebagian trade tanpa stop, R per trade belum lengkap';
-        } elseif ($tally['avg_r'] < $limits['min_avg_r']) {
-            $reasons[] = 'Rata-rata '.self::signedR($tally['avg_r']).' di bawah '.self::signedR($limits['min_avg_r']);
+        // R only from trades with a stop; an account without stops (trend, martingale) is judged on profit and drawdown.
+        if ($tally['avg_r'] !== null && $tally['avg_r'] < $limits['min_avg_r']) {
+            $reasons[] = 'Rata-rata '.self::signedR($tally['avg_r']).' di bawah '.self::signedR($limits['min_avg_r']).($partial ? ' (trade ber-stop)' : '');
         }
         if ($drawdown >= $limits['max_drawdown_pct']) {
             $reasons[] = 'Drawdown '.self::decimal($drawdown).'% tidak di bawah '.self::decimal($limits['max_drawdown_pct']).'%';

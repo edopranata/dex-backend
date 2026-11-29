@@ -479,11 +479,12 @@ return [
     // Akun sistem yang otomatis mengikuti SETIAP sinyal baru dengan nominal tetap (limit + SL/TP sinyal),
     // supaya win rate & P&L aplikasi terukur apa adanya, termasuk fee dan slippage.
     // Seleksi akun sistem (rancangan disetujui pemilik 28 Nov 2026, docs/RANCANGAN_SELEKSI_AKUN.md di repo bersama):
-    // akun auto-follow aktif kalau lot selesai versi strategi sekarang >= min_trades, win rate >= min_win_rate %,
-    // rata-rata R per lot >= min_avg_r, dan drawdown ekuitas < max_drawdown_pct %. Bisa diubah di Admin -> Pengaturan.
+    // akun auto-follow aktif kalau lot selesai versi strategi sekarang >= min_trades, profit (lot versi ini, % modal awal)
+    // > min_return_pct (pemilik 29 Nov 2026; win rate hanya ditampilkan), rata-rata R per lot >= min_avg_r, dan drawdown
+    // ekuitas < max_drawdown_pct %. Akun strategi: profit = ekuitas sejak mulai. Bisa diubah di Admin -> Pengaturan.
     'selection' => [
         'min_trades' => 30,
-        'min_win_rate' => 80.0,
+        'min_return_pct' => 0.0,
         'min_avg_r' => 0.1,
         'max_drawdown_pct' => 15.0,
     ],
