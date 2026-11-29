@@ -67,6 +67,8 @@ Schedule::command('market:analyze')->cron('11,26,41,56 * * * *')->withoutOverlap
 Schedule::command('market:evaluate')->cron('7,22,37,52 * * * *')->withoutOverlapping();
 
 Schedule::command('app:telegram-daily-summary')->hourlyAt(0);
+// Weekly report of the system accounts under the 10-week evaluation (owner, 29 Nov 2026), every Sunday.
+Schedule::command('app:weekly-report')->weeklyOn(0, '07:45')->timezone('Asia/Jakarta');
 
 Schedule::command('horizon:snapshot')->everyFiveMinutes();
 

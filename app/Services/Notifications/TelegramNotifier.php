@@ -175,6 +175,18 @@ class TelegramNotifier
     }
 
     /**
+     * The weekly report of the system accounts (10-week evaluation, owner 29 Nov 2026) to everyone who gets the daily
+     * summary.
+     */
+    public function weeklyReport(string $html): int
+    {
+        $recipients = $this->recipients('daily_summary');
+        $this->sendTo($recipients, 'daily_summary', $html);
+
+        return $recipients->count();
+    }
+
+    /**
      * Daily summary for every user whose chosen hour (WIB) is now, or for everyone who wants one when forced.
      */
     public function dailySummaries(bool $force = false): int

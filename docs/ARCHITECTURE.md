@@ -134,3 +134,7 @@ Menu Token Baru (`/new-pairs`, `NewPairsView.vue`; API `GET /api/new-pairs`, `/a
 ## Kondisi pasar saat entry
 
 - Kondisi pasar saat entry akun strategi (sejak 29 Nov 2026, `App\Services\Strategies\MarketSnapshot`): `state.market` berisi `btc` (close harian vs SMA50 dan tren 4 jam dari klines Bybit, permintaan yang sama dengan filter BTC), `asset` (candle DEX token: SMA50 harian, tren 4 jam, ATR harian %), `fear_greed`, `corr_btc`, `beta_btc` (return 1 jam 72 jam). Akun auto-follow memakai hubungan BTC yang sudah disimpan di analisa sinyalnya. Tes memblokir permintaan HTTP sungguhan (`Http::preventStrayRequests`).
+
+## Laporan mingguan
+
+- `app:weekly-report` (setiap Minggu 07.45 WIB, sejak 29 Nov 2026): laporan akun sistem untuk evaluasi 10 minggu ke Telegram. Isinya kondisi pasar, lalu per akun trade minggu ini/total, profit sejak mulai (% modal), R per trade, drawdown; akun strategi juga biaya (% modal), akun auto-follow dari lot versi strategi sekarang. Akun yang belum pernah masuk diringkas satu baris. `--print` hanya menampilkan; dipakai `audit/weekly.sh` di repo bersama.

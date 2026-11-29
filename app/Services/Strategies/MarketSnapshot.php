@@ -46,6 +46,25 @@ class MarketSnapshot
     }
 
     /**
+     * BTC's part and the Fear & Greed index alone, for reports.
+     *
+     * @return array{btc?: array<string, mixed>, fear_greed?: int}
+     */
+    public function market(int $now): array
+    {
+        try {
+            return array_filter([
+                'btc' => self::$cache['btc:'.intdiv($now, 3600)] ??= $this->btc($now),
+                'fear_greed' => $this->fearGreed->latest()['value'] ?? null,
+            ], fn (mixed $value): bool => $value !== null && $value !== []);
+        } catch (Throwable $e) {
+            report($e);
+
+            return [];
+        }
+    }
+
+    /**
      * @return array{above_sma50?: bool, gap_pct?: float, trend_4h?: string}
      */
     private function btc(int $now): array
