@@ -6,6 +6,8 @@ use App\Services\Strategies\Rules\EthTrendLong;
 use App\Services\Strategies\Rules\HoldBtc;
 use App\Services\Strategies\Rules\IchimokuLong;
 use App\Services\Strategies\Rules\MartingaleLong;
+use App\Services\Strategies\Rules\SupertrendDaily;
+use App\Services\Strategies\Rules\SupertrendDailyBtc;
 use App\Services\Strategies\Rules\SwingFibonacciLong;
 use App\Services\Strategies\Rules\ThreeLayerAnyMarket;
 use App\Services\Strategies\Rules\ThreeLayerTp2r;
@@ -528,6 +530,9 @@ return [
             'willy_h4' => ['class' => WillyMomentumH4::class, 'label' => 'Willy momentum + close 4 jam di atas SMA50 4 jam', 'kind' => 'shadow'],
             'ichimoku_4h' => ['class' => IchimokuLong::class, 'label' => 'Ichimoku 4 jam BUY (tembus awan), BTC > SMA50', 'kind' => 'experiment'],
             'martingale_long' => ['class' => MartingaleLong::class, 'label' => 'Martingale long 2% × 1,5 × 8, TP 1,5% (10 token terlikuid)', 'kind' => 'experiment'],
+            // Supertrend (10, 3) daily BUY (owner, 29 Nov 2026), as FutureSim's; no EMA200 variant (too little history).
+            'supertrend_1d' => ['class' => SupertrendDaily::class, 'label' => 'Supertrend (10, 3) harian', 'kind' => 'experiment'],
+            'supertrend_1d_btc' => ['class' => SupertrendDailyBtc::class, 'label' => 'Supertrend harian, BTC > SMA50', 'kind' => 'shadow'],
             'hold_btc' => ['class' => HoldBtc::class, 'label' => 'Tahan BTC (cbBTC, pembanding)', 'kind' => 'benchmark'],
         ],
     ],

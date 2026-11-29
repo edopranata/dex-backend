@@ -11,6 +11,7 @@ use App\Services\Admin\SettingsStore;
 use App\Services\MarketData\BenchmarkTokens;
 use App\Services\Strategies\BaseStrategy;
 use App\Services\Strategies\Rules\MartingaleLong;
+use App\Services\Strategies\Rules\SupertrendDaily;
 use App\Services\Strategies\Rules\TrendLong;
 use App\Services\Strategies\StrategyContext;
 use App\Services\Strategies\StrategyRunner;
@@ -374,4 +375,28 @@ test('a setup the BTC filter holds back is kept with the filter and the plan, fo
         ->and($blocked->token_id)->toBe($this->token->id)
         ->and($blocked->reasons)->toBe(['BTC di bawah SMA50 harian'])
         ->and($blocked->entry)->toMatchArray(['side' => 'long', 'stop' => 0.9]);
+});
+
+test('a daily Supertrend turning up buys with the line as its stop, judged at the daily close only', function () {
+    config(['market.strategy_accounts.strategies' => ['supertrend_1d' => ['class' => SupertrendDaily::class, 'label' => 'Supertrend', 'kind' => 'experiment']]]);
+    // 00:10 UTC on 28 Nov: the day of 27 Nov has closed. 40 days falling one a day from 2.00, then 27 Nov jumping to 1.75.
+    $this->travelTo(CarbonImmutable::parse('2026-11-28 00:10:00', 'UTC'));
+    $day = CarbonImmutable::parse('2026-11-27', 'UTC')->timestamp;
+    foreach (range(0, 40) as $k) {
+        [$open, $high, $low, $close] = $k < 40 ? [2.00 - ($k - 1) / 100, 2.00 - ($k - 1) / 100, 2.00 - ($k + 1) / 100, 2.00 - $k / 100] : [1.61, 1.76, 1.60, 1.75];
+        Candle::factory()->for($this->token)->create(['timeframe' => '1d', 'open_time' => $day - (40 - $k) * 86400, 'open' => $open, 'high' => $high, 'low' => $low, 'close' => $close]);
+    }
+    Candle::factory()->for($this->token)->create(['timeframe' => '1h', 'open_time' => CarbonImmutable::parse('2026-11-27 23:00', 'UTC')->timestamp]);
+    $this->token->update(['price_usd' => 1.75, 'price_updated_at' => now()]);
+
+    app(StrategyRunner::class)->run();
+    $position = StrategyPosition::query()->sole();
+    expect($position->state['stop_at_close'])->toBeTrue()->and($position->stop)->toBeLessThan(1.70)->toBeGreaterThan(1.50);
+
+    // A wick far under the line during the day does not sell.
+    quarter($this->token, '2026-11-28 00:15', 1.75, 1.75, 1.40, 1.74);
+    $this->travelTo(CarbonImmutable::parse('2026-11-28 00:38:00', 'UTC'));
+    app(StrategyRunner::class)->run();
+
+    expect($position->refresh()->status)->toBe(StrategyPosition::OPEN);
 });

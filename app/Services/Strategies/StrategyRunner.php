@@ -150,7 +150,8 @@ class StrategyRunner
                 $position->checked_until = (int) $candle->open_time;
             }
 
-            if ($position->stop !== null && $candle->low <= $position->stop) {
+            // A stop judged at the rule's close only (state.stop_at_close, Supertrend) is left to its manage().
+            if ($position->stop !== null && ! ($position->state['stop_at_close'] ?? false) && $candle->low <= $position->stop) {
                 $moved = $position->stop >= $position->entry_price - 1e-12 * $position->entry_price;
                 $this->broker->close($position, 1.0, min((float) $position->stop, (float) $candle->open), $moved ? 'Stop (di harga masuk)' : 'Stop', $end);
 

@@ -4,6 +4,7 @@ Terakhir diperbarui: 28 November 2026. Perbarui file ini di commit yang sama set
 
 ## Sekarang
 
+- **29 Nov 2026: akun Supertrend harian** (pemilik): `supertrend_1d`, `supertrend_1d_btc`. Lihat [DECISIONS.md](DECISIONS.md).
 - **29 Nov 2026: Seleksi akun memakai profit % modal** (pemilik): win rate hanya ditampilkan; syarat R hanya untuk trade ber-stop. Lihat [DECISIONS.md](DECISIONS.md).
 - Berjalan di https://dexsim.tune-in.trade. Uang sungguhan belum ada: semua transaksi virtual.
 - Server: VPSMurah kanaka-vps (4 core, 8 GB, 80 GB NVMe) dengan IP dedicated sejak 13 Nov, Docker, Cloudflare Tunnel. Masa sewa sampai 1 Mar 2027 (diperpanjang 3 bulan 24 Nov 2026). Detail di `docs/INFRASTRUKTUR.md` repo bersama.
