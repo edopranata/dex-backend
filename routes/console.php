@@ -54,6 +54,8 @@ Schedule::command('strategies:run --snapshot')->hourlyAt(53)->withoutOverlapping
 Schedule::command('app:market-turn-check')->dailyAt('01:05')->withoutOverlapping();
 // CoinMarketCap global metrics each hour (dominance, total and stablecoin market cap), only with an API key.
 Schedule::command('app:sync-global')->hourlyAt(13)->when(fn (): bool => (string) config('market.cmc.api_key') !== '')->withoutOverlapping(10);
+// CoinMarketCap's Fear & Greed and Altcoin Season Index, once a day after their daily update.
+Schedule::command('app:sync-cmc-indexes')->dailyAt('00:37')->when(fn (): bool => (string) config('market.cmc.api_key') !== '')->withoutOverlapping(10);
 
 // Token Baru (26 Nov 2026, recording only): every tracked young pool sampled on DEX Screener each minute (one request
 // per 30 pools) plus one GoPlus check; GeckoTerminal new_pools twice an hour, one request per network on the

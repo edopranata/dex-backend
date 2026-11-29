@@ -31,3 +31,19 @@ test('a refused key is reported without storing anything', function () {
 
     expect(MarketGlobal::query()->exists())->toBeFalse();
 });
+
+test("CoinMarketCap's daily Fear & Greed and Altcoin Season Index join the hour's global metrics", function () {
+    $ok = ['error_code' => 0, 'error_message' => null];
+    Http::fake([
+        'pro-api.coinmarketcap.com/v1/global-metrics/*' => Http::response(['status' => $ok, 'data' => ['btc_dominance' => 58.6, 'quote' => ['USD' => ['total_market_cap' => 2e12]]]]),
+        'pro-api.coinmarketcap.com/v3/fear-and-greed/*' => Http::response(['status' => $ok, 'data' => ['value' => 21, 'value_classification' => 'Extreme fear']]),
+        'pro-api.coinmarketcap.com/v1/altcoin-season-index/*' => Http::response(['status' => $ok, 'data' => ['altcoin_index' => 27.4]]),
+    ]);
+    config(['market.cmc.api_key' => 'kunci-uji']);
+
+    $this->artisan('app:sync-global')->assertSuccessful();
+    $this->artisan('app:sync-cmc-indexes')->assertSuccessful();
+
+    expect(MarketGlobal::query()->sole())->cmc_fear_greed->toBe(21)->altcoin_season->toBe(27)
+        ->and(app(MarketSnapshot::class)->global(now()->getTimestamp()))->toMatchArray(['cmc_fear_greed' => 21.0, 'altcoin_season' => 27.0, 'btc_dominance' => 58.6]);
+});

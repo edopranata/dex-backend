@@ -65,3 +65,4 @@ BTC diambil dari pool cbBTC/USDC di Base (Aerodrome, `0x42609aa1…`, likuiditas
 - Paket Basic gratis milik pemilik: 15.000 kredit per bulan, tanpa data riwayat dan tanpa WebSocket (mulai paket Startup).
 - `GET /v1/global-metrics/quotes/latest` (1 kredit) tiap jam menit :13 (`app:sync-global`), sekitar 720 kredit per bulan; FutureSim dan SpotSim memakai jumlah yang sama. Key diisi pemilik di Admin → Pengaturan → Sumber data.
 - Hasil di `market_globals`; ikut di kondisi pasar saat entry akun strategi (`global`) dan di laporan mingguan.
+- Sejak 29 Nov 2026 juga Fear & Greed CMC (`/v3/fear-and-greed/latest`) dan Altcoin Season Index CMC (`/v1/altcoin-season-index/latest`), sekali sehari 00.37 UTC (`app:sync-cmc-indexes`), 2 kredit per hari; ikut di `global` kondisi pasar saat entry dan di laporan mingguan. Tidak tersedia di paket gratis (dicek 29 Nov): trending, gainers/losers; candle dan trade DEX, daftar jaringan DEX memberi error server.

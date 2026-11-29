@@ -116,6 +116,9 @@ class WeeklyReport
             $parts[] = 'dominasi BTC '.self::decimal($market['global']['btc_dominance']).'%'
                 .(isset($market['global']['btc_dominance_change_7d']) ? ' ('.self::signed($market['global']['btc_dominance_change_7d']).' dalam 7 hari)' : '');
         }
+        if (isset($market['global']['altcoin_season'])) {
+            $parts[] = 'altseason CMC '.(int) $market['global']['altcoin_season'];
+        }
 
         return 'Pasar: '.($parts === [] ? 'data belum ada' : implode(', ', $parts));
     }

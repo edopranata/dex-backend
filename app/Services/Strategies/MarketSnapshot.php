@@ -71,7 +71,8 @@ class MarketSnapshot
 
     /**
      * The crypto market as a whole at `now` (CoinMarketCap global metrics, at most 3 hours old): BTC and ETH dominance,
-     * total market cap in billions of USD, the stablecoins' share of it, and BTC dominance's change over 7 days.
+     * total market cap in billions of USD, the stablecoins' share of it, BTC dominance's change over 7 days, and
+     * CoinMarketCap's daily Fear & Greed and Altcoin Season Index.
      *
      * @return array<string, float>
      */
@@ -84,7 +85,13 @@ class MarketSnapshot
         }
         $week = MarketGlobal::query()->where('captured_at', '<=', $at->subDays(7))->where('captured_at', '>=', $at->subDays(7)->subHours(3))->latest('captured_at')->first();
 
+        // The daily indexes: the last value of the past 36 hours.
+        $daily = fn (string $column): ?int => MarketGlobal::query()->whereNotNull($column)->where('captured_at', '<=', $at)
+            ->where('captured_at', '>=', $at->subHours(36))->latest('captured_at')->value($column);
+
         return array_filter([
+            'cmc_fear_greed' => ($v = $daily('cmc_fear_greed')) === null ? null : (float) $v,
+            'altcoin_season' => ($v = $daily('altcoin_season')) === null ? null : (float) $v,
             'btc_dominance' => $row->btc_dominance === null ? null : round($row->btc_dominance, 2),
             'eth_dominance' => $row->eth_dominance === null ? null : round($row->eth_dominance, 2),
             'total_market_cap_b' => $row->total_market_cap === null ? null : round($row->total_market_cap / 1e9, 1),
