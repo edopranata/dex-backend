@@ -726,6 +726,9 @@ return [
         // correlation or trend: the signal is made. Shadow of the same rule improved both samples: v7 +0.90R over 31
         // signals, v8 +6.76R over 30 (the 10 left +1.00R). 0 = off.
         'btc_follower_skip_corr' => (float) env('SIGNAL_BTC_FOLLOWER_SKIP_CORR', 0.1),
+        // Harga kutipan token (DexScreener) yang lebih dari persen ini di luar dua candle 15 menit terakhir diganti close
+        // candle (30 Nov 2026: ZRO dikutip 4,50-4,63 saat candle 1,11-1,14). 0 mematikan. Tidak ikut label versi.
+        'price_candle_tolerance_pct' => 5,
     ],
 
     /*

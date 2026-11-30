@@ -13,6 +13,7 @@ use App\Observers\SignalObserver;
 use App\Services\Notifications\TelegramNotifier;
 use App\Services\Trading\TradingService;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Combines all analyzers into a scored recommendation, trade levels and a trackable signal.
@@ -39,7 +40,7 @@ class SignalEngine
         }
 
         $config = config('market.analysis');
-        $price = $token->price_usd;
+        [$price, $quoted] = $this->priceNearCandles($token, (float) $token->price_usd, $config);
 
         $technical = $this->technical->analyze(
             $this->candles($token, $config['timeframe'], 250),
@@ -156,6 +157,8 @@ class SignalEngine
                 'fundamental' => $fundamental['metrics'],
                 // v9 holds a Strong Buy on it (btc_follower_skip_corr); shadow A and B in the performance report.
                 'btc' => $btcRelation,
+                // The quote that was replaced by the 15m close (priceNearCandles), when it was.
+                ...($quoted === null ? [] : ['price_check' => ['quoted' => $quoted, 'used' => $price, 'source' => 'candle_15m']]),
             ],
             'reasons' => $reasons,
             'summary' => $summary['summary'],
@@ -482,6 +485,32 @@ class SignalEngine
     /**
      * @return Collection<int, Candle>
      */
+    /**
+     * The token's quoted price, or the close of its latest 15m candle when the quote lies more than
+     * price_candle_tolerance_pct outside the last two 15m candles (30 Nov 2026: ZRO quoted at 4.50-4.63 while its
+     * candles traded 1.11-1.14, 9 of 3,715 analyses in 48 hours; a shadow exit at such a price gave +52R). Without a
+     * recent candle the quote stands.
+     *
+     * @param  array<string, mixed>  $config
+     * @return array{0: float, 1: float|null} The price to use, and the replaced quote or null.
+     */
+    private function priceNearCandles(Token $token, float $quoted, array $config): array
+    {
+        $recent = $token->candles()->where('timeframe', '15m')->where('open_time', '>=', now()->getTimestamp() - 3600)
+            ->orderByDesc('open_time')->limit(2)->get(['low', 'high', 'close']);
+        $tolerance = (float) ($config['price_candle_tolerance_pct'] ?? 5) / 100;
+
+        if ($recent->isEmpty() || $tolerance <= 0
+            || ($quoted >= (float) $recent->min('low') * (1 - $tolerance) && $quoted <= (float) $recent->max('high') * (1 + $tolerance))) {
+            return [$quoted, null];
+        }
+
+        $close = (float) $recent->first()->close;
+        Log::warning('Harga token jauh dari candle 15 menit, analisa memakai close candle', ['token' => $token->symbol, 'token_id' => $token->id, 'kutipan' => $quoted, 'close' => $close]);
+
+        return [$close, $quoted];
+    }
+
     private function candles(Token $token, string $timeframe, int $limit): Collection
     {
         return $token->candles()
