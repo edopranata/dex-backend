@@ -727,8 +727,10 @@ return [
         // signals, v8 +6.76R over 30 (the 10 left +1.00R). 0 = off.
         'btc_follower_skip_corr' => (float) env('SIGNAL_BTC_FOLLOWER_SKIP_CORR', 0.1),
         // Harga kutipan token (DexScreener) yang lebih dari persen ini di luar dua candle 15 menit terakhir diganti close
-        // candle (30 Nov 2026: ZRO dikutip 4,50-4,63 saat candle 1,11-1,14). 0 mematikan. Tidak ikut label versi.
-        'price_candle_tolerance_pct' => 5,
+        // candle (30 Nov 2026: ZRO dikutip 4,50-4,63 saat candle 1,11-1,14). Lebar, karena candle terakhir yang tersimpan
+        // bisa berumur 25 menit dan token meme sungguh bisa bergerak 5-20% dalam waktu itu (sekitar 40 analisa per hari
+        // lewat 5%); yang ditangkap hanya kutipan rusak. 0 mematikan. Tidak ikut label versi.
+        'price_candle_tolerance_pct' => 50,
     ],
 
     /*

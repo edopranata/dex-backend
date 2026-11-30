@@ -487,9 +487,10 @@ class SignalEngine
      */
     /**
      * The token's quoted price, or the close of its latest 15m candle when the quote lies more than
-     * price_candle_tolerance_pct outside the last two 15m candles (30 Nov 2026: ZRO quoted at 4.50-4.63 while its
-     * candles traded 1.11-1.14, 9 of 3,715 analyses in 48 hours; a shadow exit at such a price gave +52R). Without a
-     * recent candle the quote stands.
+     * price_candle_tolerance_pct outside the last two stored (closed) 15m candles: a broken quote, such as ZRO at
+     * 4.50-4.63 while its candles traded 1.11-1.14 (30 Nov 2026; a shadow exit at that price gave +52R). The limit is
+     * wide because those candles can be 25 minutes old and real moves within that time pass 5% about 40 times a day.
+     * Without a recent candle the quote stands.
      *
      * @param  array<string, mixed>  $config
      * @return array{0: float, 1: float|null} The price to use, and the replaced quote or null.

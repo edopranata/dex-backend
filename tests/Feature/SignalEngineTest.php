@@ -675,7 +675,7 @@ test('the BTC follower limit is part of the strategy version', function () {
     expect(StrategyVersion::current())->not->toBe($version);
 });
 
-test('a quote far from the last 15m candles is replaced by the candle close, and a quote near them stands', function () {
+test('a broken quote far from the last 15m candles is replaced by the candle close, and a real move stands', function () {
     // 30 Nov 2026: ZRO quoted at 4.50-4.63 while its candles traded 1.11-1.14.
     fakeTechnical(95);
     $this->travelTo(now()->startOfHour()->addMinutes(41));
@@ -691,9 +691,9 @@ test('a quote far from the last 15m candles is replaced by the candle close, and
         ->and($analysis->indicators['price_check'])->toBe(['quoted' => 4.63, 'used' => 1.13, 'source' => 'candle_15m'])
         ->and((float) $analysis->stop_loss)->toBeLessThan(1.13);
 
-    $token->update(['price_usd' => 1.16]);   // within 5% of the high
+    $token->update(['price_usd' => 1.6]);   // a real 40% move since the last closed candle stands
     $near = app(SignalEngine::class)->analyze($token->refresh());
 
-    expect((float) $near->price)->toBe(1.16)
+    expect((float) $near->price)->toBe(1.6)
         ->and($near->indicators)->not->toHaveKey('price_check');
 });
