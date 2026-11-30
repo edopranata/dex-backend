@@ -583,13 +583,21 @@ class TradingService
     }
 
     /**
-     * Stop loss for the whole filled quantity and a third of it at each of the signal's targets.
+     * Stop loss for the whole filled quantity and a third of it at each of the signal's targets, or at the R multiples
+     * of the account's own `tp_r` (User::AUTO_FOLLOW_ACCOUNTS), measured from its fill to the signal's stop.
      */
     private function placeSignalExits(Order $order, Signal $signal): void
     {
         $exits = [[OrderType::StopLoss, $signal->stop_loss, $order->filled_quantity, "SL sinyal #{$signal->id} (order #{$order->id})"]];
+        $targets = $signal->takeProfits();
+        $multiples = $order->user?->autoFollowDefinition()['tp_r'] ?? null;
+        $fill = (float) $order->filled_price;
 
-        foreach ($signal->takeProfits() as $index => $target) {
+        if ($multiples !== null && $fill > (float) $signal->stop_loss) {
+            $targets = array_map(fn (float $r): float => $fill + $r * ($fill - (float) $signal->stop_loss), $multiples);
+        }
+
+        foreach ($targets as $index => $target) {
             $exits[] = [OrderType::TakeProfit, $target, $order->filled_quantity / 3, 'TP'.($index + 1)." sinyal #{$signal->id} (order #{$order->id})"];
         }
 

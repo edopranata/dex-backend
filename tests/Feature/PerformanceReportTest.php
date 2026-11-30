@@ -147,7 +147,7 @@ test('the accounts are compared by what they bought and earned on finished signa
 
     $accounts = collect($this->actingAs($this->user)->getJson('/api/reports/performance?version=all')->assertOk()->json('accounts'))->keyBy('key');
 
-    expect($accounts->keys()->all())->toBe(['all', 'strong_buy', 'buy', 'solana', 'bsc', 'ethereum'])
+    expect($accounts->keys()->all())->toBe(['all', 'strong_buy', 'buy', 'solana', 'bsc', 'ethereum', 'strong_buy_tp_near'])
         ->and($accounts['solana']['chains'])->toBe(['solana'])
         ->and($accounts['all']['chains'])->toBeNull()
         ->and($accounts['strong_buy']['closed_signals'])->toBe(1)

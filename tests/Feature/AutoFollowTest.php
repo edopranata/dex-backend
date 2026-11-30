@@ -183,8 +183,8 @@ test('a retried job does not buy twice in any account', function () {
 
     (new FollowSignalAutomatically($signal))->handle(app(TradingService::class));
 
-    // Gabungan, Strong Buy, and Solana (the token's chain).
-    expect(Order::where('signal_id', $signal->id)->where('side', 'buy')->count())->toBe(3);
+    // Gabungan, Strong Buy, Strong Buy TP 1/1,5/2R, and Solana (the token's chain).
+    expect(Order::where('signal_id', $signal->id)->where('side', 'buy')->count())->toBe(4);
 });
 
 test('the accounts wait for the signal to enter its zone, and buy at the moment it does', function () {
@@ -204,9 +204,9 @@ test('the accounts wait for the signal to enter its zone, and buy at the moment 
     $buys = Order::where('signal_id', $signal->id)->where('side', 'buy')->get();
 
     expect($signal->refresh()->status)->toBe(SignalStatus::Active)
-        ->and($buys)->toHaveCount(3)
+        ->and($buys)->toHaveCount(4)
         ->and($buys->every(fn (Order $buy): bool => $buy->status === OrderStatus::Filled && $buy->filled_at->equalTo($signal->entered_at)))->toBeTrue()
-        ->and(AutoFollowDecision::where('decision', AutoFollowDecision::BOUGHT)->count())->toBe(3);
+        ->and(AutoFollowDecision::where('decision', AutoFollowDecision::BOUGHT)->count())->toBe(4);
 });
 
 test('a signal that never enters its zone is never bought', function () {
@@ -391,4 +391,21 @@ test('a lot on a minor-quote pool waits for GeckoTerminal before it is sold, lik
 
     expect(app(TradingService::class)->closeFinishedSignalLots())->toBeGreaterThan(0)
         ->and(Order::where('parent_id', $buy->id)->where('type', 'market')->sole()->status)->toBe(OrderStatus::Filled);
+});
+
+test('the Strong Buy TP 1/1,5/2R account sets its targets at 1, 1.5 and 2R from its fill, the Strong Buy account keeps the signal targets', function () {
+    $signal = Signal::factory()->for($this->token)->active(2.0)->create(['recommendation' => 'STRONG_BUY', 'entry_low' => 1.95, 'entry_high' => 2.05, 'stop_loss' => 1.8, 'take_profit_1' => 2.3, 'take_profit_2' => 2.5, 'take_profit_3' => 2.8]);
+    $targets = function (string $key) use ($signal): array {
+        $buy = User::autoFollower($key)->orders()->where('signal_id', $signal->id)->where('side', 'buy')->sole();
+
+        return [(float) $buy->filled_price, Order::where('parent_id', $buy->id)->where('type', 'take_profit')->orderBy('id')->pluck('trigger_price')->map(fn ($p) => round((float) $p, 6))->all(),
+            (float) Order::where('parent_id', $buy->id)->where('type', 'stop_loss')->value('trigger_price')];
+    };
+
+    [$fill, $near, $stop] = $targets('strong_buy_tp_near');
+    $risk = $fill - 1.8;
+
+    expect($near)->toBe([round($fill + $risk, 6), round($fill + 1.5 * $risk, 6), round($fill + 2 * $risk, 6)])
+        ->and($stop)->toBe(1.8)
+        ->and($targets('strong_buy')[1])->toBe([2.3, 2.5, 2.8]);
 });

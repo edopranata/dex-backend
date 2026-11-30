@@ -31,6 +31,10 @@ class User extends Authenticatable
         'solana' => ['email' => 'auto-follow-solana@system.invalid', 'name' => 'Auto-follow Solana (sistem)', 'label' => 'Solana', 'recommendations' => ['BUY', 'STRONG_BUY'], 'chains' => ['solana']],
         'bsc' => ['email' => 'auto-follow-bsc@system.invalid', 'name' => 'Auto-follow BNB Chain (sistem)', 'label' => 'BNB Chain', 'recommendations' => ['BUY', 'STRONG_BUY'], 'chains' => ['bsc']],
         'ethereum' => ['email' => 'auto-follow-ethereum@system.invalid', 'name' => 'Auto-follow Ethereum (sistem)', 'label' => 'Ethereum', 'recommendations' => ['BUY', 'STRONG_BUY'], 'chains' => ['ethereum']],
+        // Experiment (owner, 30 Nov 2026): the Strong Buy account with nearer targets, 1, 1.5 and 2R from its own fill
+        // instead of the signal's 1.5/2.5/4R; the signals, stop, breakeven and exits stay the same. Studi TP
+        // dex/review/hasil-30nov-tp.md: 1/1,5/2R -0.06R vs -0.10R per trade over 96 Strong Buys, still negative.
+        'strong_buy_tp_near' => ['email' => 'auto-follow-tp-near@system.invalid', 'name' => 'Auto-follow Strong Buy TP 1/1,5/2R (sistem)', 'label' => 'Strong Buy, TP 1/1,5/2R (eksperimen)', 'recommendations' => ['STRONG_BUY'], 'tp_r' => [1.0, 1.5, 2.0]],
     ];
 
     /** @use HasFactory<UserFactory> */
@@ -77,6 +81,16 @@ class User extends Authenticatable
     }
 
     /**
+     * This account's entry in AUTO_FOLLOW_ACCOUNTS, or null for a person.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function autoFollowDefinition(): ?array
+    {
+        return $this->is_system ? collect(self::AUTO_FOLLOW_ACCOUNTS)->firstWhere('email', $this->email) : null;
+    }
+
+    /**
      * Gas this account pays per swap on the token's chain: only the per-chain auto-follow accounts, so the
      * other accounts stay comparable with their history.
      */
@@ -86,7 +100,7 @@ class User extends Authenticatable
             return 0.0;
         }
 
-        $definition = collect(self::AUTO_FOLLOW_ACCOUNTS)->firstWhere('email', $this->email);
+        $definition = $this->autoFollowDefinition();
 
         return isset($definition['chains']) ? (float) config("market.autofollow.gas_usd.{$token->chain_id}", 0) : 0.0;
     }
