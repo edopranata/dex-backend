@@ -148,7 +148,8 @@ class AccountAudit
     {
         $issues = [];
         $symbol = $position->token->symbol;
-        $from = max(intdiv($position->opened_at->getTimestamp(), 900) * 900 + 900, $now - 7200);
+        // A martingale's target moves down with every add: only candles after the last add are judged against it.
+        $from = max(intdiv($position->opened_at->getTimestamp(), 900) * 900 + 900, $now - 7200, (int) ($position->state['last_add_at'] ?? 0));
         $bars = Candle::query()->where('token_id', $position->token_id)->where('timeframe', '15m')
             ->where('open_time', '>=', $from)->where('open_time', '<=', $now - 2700)->get(['open_time', 'high', 'low']);
         $stop = $position->stop !== null && ! ($position->state['stop_at_close'] ?? false) ? (float) $position->stop : null;

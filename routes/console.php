@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\TaskRun;
 use Illuminate\Support\Facades\Schedule;
 
 /*
@@ -86,3 +87,16 @@ Schedule::command('market:equity-snapshot')->everyFifteenMinutes();
 
 Schedule::command('model:prune')->dailyAt('03:00');
 Schedule::command('queue:prune-failed --hours=168')->dailyAt('03:30');
+
+// A daily job whose last run today failed gets one more try 30 minutes later (owner, 30 Nov 2026: a DNS outage from
+// 06.35 to 07.43 WIB made the morning's daily jobs fail). UTC times.
+$failedToday = fn (string $command): bool => TaskRun::query()->where('command', $command)
+    ->where('created_at', '>=', now()->startOfDay())->latest('id')->value('status') === 'failed';
+foreach ([
+    'app:sync-cmc-indexes' => '01:07',
+    'app:market-turn-check' => '01:35',
+    'app:weekly-report' => '01:15',
+    'app:account-audit' => '00:44',
+] as $command => $time) {
+    Schedule::command($command)->dailyAt($time)->when(fn (): bool => $failedToday($command))->withoutOverlapping(30);
+}

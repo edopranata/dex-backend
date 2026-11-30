@@ -146,6 +146,8 @@ class StrategyBroker
                 'cost_basis' => $position->cost_basis + $notional + $costs,
                 'costs' => $position->costs + $costs,
                 'net_pnl' => $position->net_pnl - $costs,
+                // For the daily audit: the target moves with every add (30 Nov 2026).
+                'state' => [...($position->state ?? []), 'last_add_at' => now()->getTimestamp()],
             ])->save();
         });
 
