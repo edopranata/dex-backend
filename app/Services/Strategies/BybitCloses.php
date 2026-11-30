@@ -4,16 +4,19 @@ namespace App\Services\Strategies;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 use Throwable;
 
 /**
  * Closed spot candles of a major coin from Bybit Indonesia's public API (the source FutureSim, SpotSim and
  * app:market-turn-check read BTC from), for the strategy accounts' BTC and ETH filters: the cbBTC pool has too short a
  * daily history for an SMA50 (38 days on 28 Nov 2026). One request per candle, cached; null when it cannot be read.
+ * Bybit global answers when Bybit Indonesia does not (maintenance 5-6 Dec 2026): the same candles, compared 30 Nov 2026.
  */
 class BybitCloses
 {
-    private const URL = 'https://api.bybit.id/v5/market/kline';
+    /** Bybit Indonesia first, then Bybit global. */
+    private const HOSTS = ['https://api.bybit.id', 'https://api.bybit.com'];
 
     /** Bybit interval per timeframe. */
     private const INTERVALS = ['1h' => '60', '4h' => '240', '1d' => 'D'];
@@ -34,8 +37,7 @@ class BybitCloses
         }
 
         try {
-            $list = Http::timeout(15)->get(self::URL, ['category' => 'spot', 'symbol' => $symbol, 'interval' => self::INTERVALS[$timeframe], 'limit' => $limit])
-                ->throw()->json('result.list') ?? [];
+            $list = self::klines(['category' => 'spot', 'symbol' => $symbol, 'interval' => self::INTERVALS[$timeframe], 'limit' => $limit]);
         } catch (Throwable $e) {
             report($e);
 
@@ -47,5 +49,33 @@ class BybitCloses
         Cache::put($key, $closes, now()->addSeconds($seconds * 2));
 
         return $closes;
+    }
+
+    /**
+     * Rows of /v5/market/kline, newest first as Bybit sends them, from the first host that answers with candles.
+     *
+     * @param  array<string, int|string>  $query
+     * @return list<array<int, string>>
+     *
+     * @throws Throwable The last host's error when none answers.
+     */
+    public static function klines(array $query): array
+    {
+        $error = null;
+
+        foreach (self::HOSTS as $host) {
+            try {
+                $body = Http::timeout(15)->get("{$host}/v5/market/kline", $query)->throw()->json();
+                if (! is_array($body) || ($body['retCode'] ?? null) !== 0) {
+                    throw new RuntimeException("Bybit {$host}: ".(is_array($body) ? ($body['retMsg'] ?? 'tanpa pesan') : 'bukan JSON'));
+                }
+
+                return $body['result']['list'] ?? [];
+            } catch (Throwable $e) {
+                $error = $e;
+            }
+        }
+
+        throw $error;
     }
 }

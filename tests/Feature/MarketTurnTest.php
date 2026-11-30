@@ -19,9 +19,10 @@ beforeEach(function () {
 
 /**
  * 80 closed daily BTC candles flat at 100, then `rising` days climbing above the SMA50, plus today's open candle.
- * Fear & Greed: the last `greedy` days at 60, earlier ones at 30.
+ * Fear & Greed: the last `greedy` days at 60, earlier ones at 30. With `bybitIdDown`, Bybit Indonesia answers with a
+ * maintenance page and only Bybit global has the candles.
  */
-function fakeMarket(int $rising, int $greedy): void
+function fakeMarket(int $rising, int $greedy, bool $bybitIdDown = false): void
 {
     $today = CarbonImmutable::parse('2026-12-20', 'UTC');
     $rows = [];
@@ -33,8 +34,10 @@ function fakeMarket(int $rising, int $greedy): void
     for ($d = 0; $d < 30; $d++) {
         $fng[] = ['value' => $d < $greedy ? '60' : '30', 'timestamp' => (string) $today->subDays($d)->getTimestamp()];
     }
+    $candles = Http::response(['retCode' => 0, 'result' => ['list' => array_reverse($rows)]]);
     Http::fake([
-        'api.bybit.id/*' => Http::response(['retCode' => 0, 'result' => ['list' => array_reverse($rows)]]),
+        'api.bybit.id/*' => $bybitIdDown ? Http::response('<html>Pemeliharaan sistem</html>', 503) : $candles,
+        'api.bybit.com/*' => $candles,
         'api.alternative.me/*' => Http::response(['data' => $fng]),
     ]);
 }
@@ -48,6 +51,14 @@ test('the command reports each trigger with its progress', function () {
         ->assertSuccessful();
 
     Queue::assertNothingPushed();
+});
+
+test('BTC closes come from Bybit global while Bybit Indonesia is down for maintenance', function () {
+    fakeMarket(rising: 5, greedy: 3, bybitIdDown: true);
+
+    $this->artisan('app:market-turn-check --dry')
+        ->expectsOutputToContain('BTC harian di atas SMA50                         5/14')
+        ->assertSuccessful();
 });
 
 test('a trigger that is newly met sends one Telegram message, and not again the next day', function () {

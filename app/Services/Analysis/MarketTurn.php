@@ -4,6 +4,7 @@ namespace App\Services\Analysis;
 
 use App\Models\Analysis;
 use App\Models\ShadowSignal;
+use App\Services\Strategies\BybitCloses;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -47,8 +48,7 @@ class MarketTurn
         $row = ['key' => 'btc_sma50', 'label' => 'BTC harian di atas SMA50', 'target' => self::BTC_DAYS];
 
         try {
-            $list = Http::timeout(15)->get('https://api.bybit.id/v5/market/kline', ['category' => 'spot', 'symbol' => 'BTCUSDT', 'interval' => 'D', 'limit' => 90])
-                ->throw()->json('result.list') ?? [];
+            $list = BybitCloses::klines(['category' => 'spot', 'symbol' => 'BTCUSDT', 'interval' => 'D', 'limit' => 90]);
         } catch (Throwable $e) {
             return [...$row, 'value' => 'tidak terbaca: '.$e->getMessage(), 'progress' => null, 'met' => null];
         }
