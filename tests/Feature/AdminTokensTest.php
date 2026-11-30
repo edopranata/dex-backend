@@ -6,6 +6,8 @@ use App\Models\Analysis;
 use App\Models\Candle;
 use App\Models\ShadowSignal;
 use App\Models\Signal;
+use App\Models\StrategyAccount;
+use App\Models\StrategyPosition;
 use App\Models\Token;
 use App\Models\User;
 use App\Models\WatchlistEvent;
@@ -122,6 +124,37 @@ test('tokens out of the Market with a recent signal get their own turn every few
 
     expect($rows[$recentStale->id]['fetch'])->toBe('recent')
         ->and($rows[$oldSignal->id]['fetch'])->toBe('rotation');
+});
+
+test('a token a strategy account still holds is fetched every run after it left the Market, outside the rotation', function () {
+    // 30 Nov 2026: martingale #62 held O (o1.exchange) when it left the Market; its candles stopped and the position
+    // could no longer be managed.
+    config(['market.candles.out_of_market_per_hour' => 1, 'market.candles.out_of_market_runs_per_hour' => 1]);
+    Queue::fake();
+    $held = everInMarketToken(leftDaysAgo: 1);
+    $closed = everInMarketToken(leftDaysAgo: 1);
+    $waiting = everInMarketToken(leftDaysAgo: 5);
+    storeQuarterCandles($held, 0);
+    storeQuarterCandles($closed, 1);
+    storeQuarterCandles($waiting, 100);
+    $account = StrategyAccount::factory()->create();
+    $position = fn (Token $token, string $status) => StrategyPosition::query()->create(['strategy_account_id' => $account->id, 'token_id' => $token->id, 'status' => $status,
+        'quantity' => 100, 'remaining' => $status === 'open' ? 100 : 0, 'entry_price' => 1, 'state' => [], 'entry_reason' => 'uji', 'opened_at' => now()->subDay(), 'checked_until' => 0]);
+    $position($held, 'open');
+    $position($closed, 'closed');
+
+    $this->artisan('market:candles', ['--out-of-market' => true])->assertSuccessful();
+
+    $pushed = fn (Token $token): bool => Queue::pushed(SyncTokenCandles::class, fn (SyncTokenCandles $job): bool => $job->token->is($token))->isNotEmpty();
+
+    expect($pushed($held))->toBeTrue()          // fresh candles, still fetched: the account manages it every 15 minutes
+        ->and($pushed($waiting))->toBeTrue()    // the one rotation slot is not taken by the held token
+        ->and($pushed($closed))->toBeFalse();
+
+    $rows = collect($this->actingAs($this->admin)->getJson('/api/admin/tokens')->assertOk()->json('tokens'))->keyBy('id');
+
+    expect($rows[$held->id]['fetch'])->toBe('every_15m')
+        ->and($rows[$closed->id]['fetch'])->toBe('rotation');
 });
 
 test('each of the four out-of-Market runs takes a quarter of the hourly limits, rounded up', function () {

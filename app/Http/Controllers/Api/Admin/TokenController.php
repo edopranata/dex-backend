@@ -42,8 +42,9 @@ class TokenController extends Controller
             ->groupBy('token_id');
 
         $recent = Token::query()->whereIn('id', $ids)->where('is_active', false)->withRecentSignal()->pluck('id')->flip();
+        $held = Token::query()->whereIn('id', $ids)->where('is_active', false)->heldByStrategy()->pluck('id')->flip();
 
-        $rows = $tokens->map(function (Token $token) use ($events, $candles, $recent): array {
+        $rows = $tokens->map(function (Token $token) use ($events, $candles, $recent, $held): array {
             $history = $events->get($token->id, collect());
             $added = $history->where('action', WatchlistAction::Added);
             $removed = $history->where('action', WatchlistAction::Removed)->last();
@@ -69,9 +70,9 @@ class TokenController extends Controller
                 'latest_15m_at' => $latest === null ? null : date(DATE_ATOM, (int) $latest),
                 // Older than the backfill reaches: the next turn leaves a hole unless filled by hand.
                 'gap' => $latest === null || (int) $latest < now()->subDays((int) config('market.candles.backfill_days'))->getTimestamp(),
-                // In the Market every 15 minutes; out of it with a recent signal every few hours, the rest in turns
-                // (market:candles --out-of-market).
-                'fetch' => $token->is_active ? 'every_15m' : ($recent->has($token->id) ? 'recent' : 'rotation'),
+                // In the Market, or held by a strategy account, every 15 minutes; out of it with a recent signal
+                // every few hours, the rest in turns (market:candles --out-of-market).
+                'fetch' => $token->is_active || $held->has($token->id) ? 'every_15m' : ($recent->has($token->id) ? 'recent' : 'rotation'),
                 'signals' => $token->signals_count,
             ];
         })
@@ -103,6 +104,7 @@ class TokenController extends Controller
     {
         $recent = $rows->where('fetch', 'recent');
         $out = $rows->where('fetch', 'rotation');
+        $held = $rows->where('in_market', false)->where('fetch', 'every_15m');
         $inMarket = $rows->where('in_market', true)->count();
         $refreshHours = max(1, (int) config('market.candles.recent_refresh_hours'));
         $rotation = (int) config('market.candles.out_of_market_per_hour');
@@ -110,7 +112,7 @@ class TokenController extends Controller
         return [
             'tokens' => $rows->count(),
             'in_market' => $rows->where('in_market', true)->count(),
-            'out_of_market' => $out->count() + $recent->count(),
+            'out_of_market' => $rows->where('in_market', false)->count(),
             'recent' => $recent->count(),
             'recent_refresh_hours' => $refreshHours,
             'recent_signal_days' => (int) config('market.candles.recent_signal_days'),
@@ -124,7 +126,7 @@ class TokenController extends Controller
             'candle_rows_out_of_market' => (int) $rows->where('in_market', false)->sum('candle_rows'),
             // A 15m and a whale request per Market token every 15 minutes, the recent-signal tokens every few
             // hours, and the hourly turn of the others.
-            'requests_per_hour' => $inMarket * 2 * 4 + (int) ceil($recent->count() / $refreshHours) + min($rotation, $out->count()),
+            'requests_per_hour' => $inMarket * 2 * 4 + $held->count() * 4 + (int) ceil($recent->count() / $refreshHours) + min($rotation, $out->count()),
             'request_limit_per_hour' => (int) config('market.geckoterminal_requests_per_minute') * 60,
         ];
     }

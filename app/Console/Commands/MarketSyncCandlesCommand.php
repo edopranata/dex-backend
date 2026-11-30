@@ -13,7 +13,7 @@ use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Collection;
 use Throwable;
 
-#[Signature('market:candles {--timeframe=* : Ambil langsung timeframe ini (15m, 1h, 4h, 1d). Tanpa opsi: ambil 15m dan rakit 1h, 4h, 1d} {--out-of-market : Giliran token yang sudah keluar Market: yang bersinyal baru tiap beberapa jam, lainnya yang candle-nya paling lama duluan} {--sync : Jalankan langsung tanpa queue}')]
+#[Signature('market:candles {--timeframe=* : Ambil langsung timeframe ini (15m, 1h, 4h, 1d). Tanpa opsi: ambil 15m dan rakit 1h, 4h, 1d} {--out-of-market : Giliran token yang sudah keluar Market: yang masih dipegang akun strategi tiap run, yang bersinyal baru tiap beberapa jam, lainnya yang candle-nya paling lama duluan} {--sync : Jalankan langsung tanpa queue}')]
 #[Description('Ambil candle OHLCV dari GeckoTerminal')]
 class MarketSyncCandlesCommand extends Command
 {
@@ -42,8 +42,9 @@ class MarketSyncCandlesCommand extends Command
     }
 
     /**
-     * The Market's tokens with the market benchmarks, or this run's share of the hourly turn of the tokens that left
-     * it (the hourly limits split over out_of_market_runs_per_hour runs): first those
+     * The Market's tokens with the market benchmarks, or the tokens that left it: every run those a strategy account
+     * still holds, then this run's share of the hourly turn (the hourly limits split over out_of_market_runs_per_hour
+     * runs): first those
      * with a recent signal whose 15m candles are older than recent_refresh_hours, then the others whose 15m
      * candles are oldest.
      *
@@ -64,16 +65,20 @@ class MarketSyncCandlesCommand extends Command
 
         $runs = max(1, (int) config('market.candles.out_of_market_runs_per_hour'));
         $perRun = fn (string $key): int => (int) ceil((int) config("market.candles.{$key}") / $runs);
+        // A strategy account still holding the token needs its 15m candles every run to manage the position.
+        $held = $outOfMarket()->heldByStrategy()->get();
         $recentIds = $outOfMarket()->withRecentSignal()->pluck('id');
         $fresh = now()->subHours((int) config('market.candles.recent_refresh_hours'))->getTimestamp();
         $recent = $outOfMarket()
             ->whereIn('id', $recentIds)
+            ->whereNotIn('id', $held->modelKeys())
             ->whereDoesntHave('candles', fn ($candles) => $candles->where('timeframe', '15m')->where('open_time', '>=', $fresh))
             ->limit($perRun('recent_per_hour'))
             ->get();
 
-        return $recent->merge($outOfMarket()
+        return $held->merge($recent)->merge($outOfMarket()
             ->whereNotIn('id', $recentIds)
+            ->whereNotIn('id', $held->modelKeys())
             ->limit($perRun('out_of_market_per_hour'))
             ->get());
     }

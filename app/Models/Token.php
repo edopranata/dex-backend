@@ -118,6 +118,16 @@ class Token extends Model
             ->orWhereIn('id', ShadowSignal::query()->select('token_id')->where('created_at', '>=', $since)));
     }
 
+    /**
+     * Tokens a strategy account still holds an open position in; it may have left the Market since it opened.
+     *
+     * @param  Builder<Token>  $query
+     */
+    public function scopeHeldByStrategy(Builder $query): void
+    {
+        $query->whereIn('id', StrategyPosition::query()->open()->select('token_id'));
+    }
+
     public function scopeEverInMarket(Builder $query): void
     {
         $query->where(fn (Builder $inner) => $inner->where('is_active', true)
