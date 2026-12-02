@@ -186,3 +186,27 @@ test('a chain account report only counts signals on its own chain', function () 
         ->and($report['funnel'])->toMatchArray(['signals' => 1, 'bought' => 1, 'unknown' => 0])
         ->and($this->getJson('/api/reports/accounts/bsc/report?version=all')->json('funnel.signals'))->toBe(1);
 });
+
+test('a holding sold whole when its analysis turned Sell closes the lots it held, oldest first', function () {
+    [$first, $firstBuy] = followedBuy();
+    $token = $first->token;
+    // A second signal on the same token, bought later.
+    $second = Signal::factory()->for($token)->active(2.0)->create(['recommendation' => 'BUY', 'entry_low' => 1.95, 'entry_high' => 2.05, 'stop_loss' => 1.8, 'take_profit_1' => 2.3, 'take_profit_2' => 2.5, 'take_profit_3' => 2.8]);
+    $account = User::autoFollower('buy');
+    $secondBuy = $account->orders()->where('signal_id', $second->id)->where('side', 'buy')->sole();
+    $secondBuy->update(['filled_at' => now()->addMinute()]);
+
+    // As TradingService::closeHoldingsOnSell does: the waiting exits cancelled, one sale for the whole holding.
+    Order::query()->where('user_id', $account->id)->where('status', 'pending')->update(['status' => 'cancelled']);
+    $quantity = (float) $firstBuy->filled_quantity + (float) $secondBuy->filled_quantity;
+    Order::query()->create(['user_id' => $account->id, 'token_id' => $token->id, 'side' => 'sell', 'type' => 'market', 'status' => 'filled', 'quantity' => $quantity])
+        ->forceFill(['filled_quantity' => $quantity, 'filled_price' => 2.2, 'total_usd' => $quantity * 2.2, 'realized_pnl' => 20.0, 'filled_at' => now()->addMinutes(5), 'note' => 'Ditutup otomatis: analisa 21.26 WIB menjadi Strong Sell (skor 54).'])->save();
+
+    $lots = collect($this->actingAs($this->person)->getJson('/api/reports/accounts/buy/report?version=all')->json('lots'))->keyBy('signal.id');
+
+    expect($lots[$first->id]['status'])->toBe('closed')
+        ->and($lots[$first->id]['exit'])->toBe('sold_on_sell')
+        ->and($lots[$first->id]['exit_price'])->toEqual(2.2)
+        ->and($lots[$second->id]['status'])->toBe('closed')
+        ->and($lots[$first->id]['pnl_usd'] + $lots[$second->id]['pnl_usd'])->toEqualWithDelta(20.0, 0.02);
+});

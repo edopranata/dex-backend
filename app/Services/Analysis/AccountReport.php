@@ -66,14 +66,15 @@ class AccountReport
      */
     public function lots(User $account, ?string $version): Collection
     {
+        // Every buy, also of other versions: a sale without a link is shared among all the token's open lots.
         $buys = Order::query()
             ->where('user_id', $account->id)
             ->where('side', OrderSide::Buy)
             ->where('status', OrderStatus::Filled)
             ->whereNotNull('signal_id')
             ->with(['signal', 'token'])
-            ->get()
-            ->filter(fn (Order $buy): bool => $version === null || $buy->signal?->strategy_version === $version);
+            ->orderBy('filled_at')->orderBy('id')
+            ->get();
 
         // Exits hang off their buy; a data closure was sold for the signal without one.
         $sells = Order::query()
@@ -82,11 +83,50 @@ class AccountReport
             ->whereIn('signal_id', $buys->pluck('signal_id'))
             ->get()
             ->groupBy(fn (Order $sell): string => $sell->parent_id !== null ? "buy:{$sell->parent_id}" : "signal:{$sell->signal_id}");
-
-        return $buys->map(fn (Order $buy): array => $this->lot($buy, collect([
+        $exits = $buys->mapWithKeys(fn (Order $buy): array => [$buy->id => collect([
             ...$sells->get("buy:{$buy->id}", collect()),
             ...$sells->get("signal:{$buy->signal_id}", collect()),
-        ])))->values();
+        ])]);
+        $this->shareUnlinkedSales($account, $buys, $exits);
+
+        return $buys->filter(fn (Order $buy): bool => $version === null || $buy->signal?->strategy_version === $version)
+            ->map(fn (Order $buy): array => $this->lot($buy, $exits[$buy->id]))->values();
+    }
+
+    /**
+     * Sales with neither a signal nor a buy: the sale of a whole holding when the token's analysis turned Sell (owner's
+     * rule, 12 Nov 2026), which left its lots open in the report (VVV, Surplus, OWB, EVAA, 16-18 Nov; found 2 Dec 2026).
+     * Each is shared among the token's lots still open at its time, oldest first, with its result in proportion.
+     *
+     * @param  Collection<int, Order>  $buys
+     * @param  Collection<int, Collection<int, Order>>  $exits
+     */
+    private function shareUnlinkedSales(User $account, Collection $buys, Collection $exits): void
+    {
+        $sales = Order::query()->where('user_id', $account->id)->where('side', OrderSide::Sell)->where('status', OrderStatus::Filled)
+            ->whereNull('signal_id')->whereNull('parent_id')->whereIn('token_id', $buys->pluck('token_id')->unique())
+            ->orderBy('filled_at')->orderBy('id')->get();
+        if ($sales->isEmpty()) {
+            return;
+        }
+        $left = $buys->mapWithKeys(fn (Order $buy): array => [$buy->id => (float) $buy->filled_quantity
+            - (float) $exits[$buy->id]->where('status', OrderStatus::Filled)->sum('filled_quantity')]);
+
+        foreach ($sales as $sale) {
+            $quantity = (float) $sale->filled_quantity;
+            foreach ($buys->where('token_id', $sale->token_id) as $buy) {
+                if ($quantity <= 0 || $buy->filled_at === null || $buy->filled_at->gt($sale->filled_at) || $left[$buy->id] <= (float) $buy->filled_quantity * 1e-6) {
+                    continue;
+                }
+                $take = min($left[$buy->id], $quantity);
+                $share = $sale->replicate();
+                $share->filled_quantity = $take;
+                $share->realized_pnl = (float) $sale->realized_pnl * $take / max((float) $sale->filled_quantity, 1e-12);
+                $exits[$buy->id] = $exits[$buy->id]->push($share);
+                $left[$buy->id] -= $take;
+                $quantity -= $take;
+            }
+        }
     }
 
     /**
@@ -140,6 +180,10 @@ class AccountReport
     {
         if ($filled->contains(fn (Order $o): bool => str_starts_with((string) $o->note, 'Ditutup otomatis: sinyal'))) {
             return 'signal_closed';
+        }
+
+        if ($filled->contains(fn (Order $o): bool => $o->signal_id === null && str_starts_with((string) $o->note, 'Ditutup otomatis:'))) {
+            return 'sold_on_sell';
         }
 
         if ($filled->contains(fn (Order $o): bool => str_contains((string) $o->note, 'Penutupan data'))) {

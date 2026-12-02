@@ -88,7 +88,7 @@ Membeli setiap sinyal saat masuk zona entry, dengan stop dan tiga TP sinyal (sep
 | `ethereum` | bayangan | 8 Nov | Buy dan Strong Buy di Ethereum | tidak ada | 0 / 0 / 0% / 9,09% | 29 lot, -0,50R | belum cukup data |
 | `buy` | bayangan | 31 Okt | hanya Buy | tidak ada | 0 / 0 / 0% / 14,17% | 26 lot, -0,52R; tidak ada lot sejak v5 | belum cukup data |
 
-Catatan pengukuran (2 Des): Seleksi akun dan laporan mingguan menghitung "terbuka" dari lot semua versi. Tiga lot v6 di `all` dan `strong_buy` (VVV #191, Surplus #192, OWB #201) dan satu di `bsc` (EVAA #208) masih tercatat terbuka, padahal tokennya sudah dijual oleh aturan jual saat Sell 16-18 Nov. Penjualan itu tidak tertaut ke lotnya, jadi kolom live di atas memakai posisi yang benar-benar dipegang. Hasilnya juga tidak masuk angka semua versi. Perbaikan diusulkan ke pemilik.
+Catatan pengukuran (2 Des): tiga lot v6 di `all` dan `strong_buy` (VVV #191, Surplus #192, OWB #201) dan satu di `bsc` (EVAA #208) sempat tercatat terbuka, karena penjualan otomatis saat analisa Sell (16-18 Nov) tidak tertaut ke lotnya. Laporan diperbaiki 2 Des: penjualan itu dibagikan ke lot terbuka token yang sama (keluar "Dijual saat analisa Sell"), jadi angka semua versi kini memuatnya.
 
 Review:
 - **Pilihan jaringan** untuk dompet uang sungguhan: `bsc` lawan `solana` dan `ethereum`. Biaya gas Ethereum 25 kali jaringan lain.
