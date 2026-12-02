@@ -110,6 +110,8 @@ Menu Token Baru (`/new-pairs`, `NewPairsView.vue`; API `GET /api/new-pairs`, `/a
 
 ## Akun strategi dari FutureSim (sejak 28 Nov 2026)
 
+Setiap akun, patokan backtest, dan hasil live-nya ada di [AKUN_SISTEM.md](AKUN_SISTEM.md); bagian ini hanya cara kerjanya.
+
 - Permintaan pemilik 28 Nov 2026: strategi akun FutureSim juga ada di DEX dan masuk Seleksi akun. Pilihan pemilik: semua strategi long, semua token yang punya candle, posisi kertas dengan biaya DEX.
 - Tabel `strategy_accounts`, `strategy_positions` (pending, open, closed, cancelled), dan `strategy_snapshots`, terpisah dari pengguna dan order simulator. Daftar akun di `config/market.php` → `strategy_accounts.strategies`: 14 strategi plus `hold_btc` sebagai pembanding.
 - Rule di `app/Services/Strategies/Rules`:
@@ -126,6 +128,7 @@ Menu Token Baru (`/new-pairs`, `NewPairsView.vue`; API `GET /api/new-pairs`, `/a
 - `StrategyBroker`:
   - harga masuk memakai harga live token bila segar (maksimal 10 menit), selain itu close 15m terakhir;
   - tiap swap membayar `market.simulator.fee_rate`, `TradingService::priceImpact`, dan gas `market.autofollow.gas_usd` per jaringan;
+  - setiap perubahan kas (entry, isian limit, tambahan, penutupan) membaca akun dari database dengan `lockForUpdate`, bukan objek akun yang dimuat di awal putaran (2 Des 2026);
   - ukuran posisi dengan stop: rugi di stop termasuk biaya sama dengan `risk_pct` ekuitas, maksimal `max_position_pct` ekuitas dan `max_liquidity_pct` likuiditas pool;
   - ukuran posisi tanpa stop: `stopless_share` × ekuitas;
   - `state.initial_stop` dan `state.initial_risk` disimpan saat masuk.
