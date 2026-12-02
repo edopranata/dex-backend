@@ -194,6 +194,30 @@ test('a martingale round adds 1.5 times more 2% lower and sells everything 1.5% 
         ->and($position->gross_pnl)->toBeGreaterThan(0);
 });
 
+test('a round that closes and another that adds in the same run both reach the cash', function () {
+    config([
+        'market.strategy_accounts.strategies' => ['martingale_long' => ['class' => MartingaleLong::class, 'label' => 'Martingale', 'kind' => 'experiment']],
+        'market.strategy_accounts.martingale' => ['tokens' => 2, 'step_pct' => 0.02, 'multiplier' => 1.5, 'adds' => 8, 'take_profit_pct' => 0.015, 'exclude_chains' => []],
+    ]);
+    $falling = Token::factory()->create(['chain_id' => 'solana', 'price_usd' => 1.0, 'price_updated_at' => now(), 'liquidity_usd' => 5_000_000]);
+    hourCandles($falling);
+    app(StrategyRunner::class)->run();
+    expect(StrategyPosition::query()->count())->toBe(2);
+
+    // One round reaches its target while the other adds at 0.98, in the same run.
+    quarter($this->token, '2026-11-28 08:15', 1.0, 1.02, 1.0, 1.016);
+    quarter($falling, '2026-11-28 08:15', 0.99, 0.99, 0.975, 0.976);
+    $this->travelTo(CarbonImmutable::parse('2026-11-28 08:53:00', 'UTC'));
+    app(StrategyRunner::class)->run();
+
+    $account = StrategyAccount::query()->sole();
+    $positions = StrategyPosition::query()->get();
+    expect($positions->firstWhere('token_id', $this->token->id)->status)->toBe('closed')
+        ->and($positions->firstWhere('token_id', $falling->id)->state['adds_done'])->toBe(1)
+        ->and($account->cash)->toEqualWithDelta(
+            10_000 - $positions->where('status', 'open')->sum('cost_basis') + $positions->where('status', 'closed')->sum('net_pnl'), 1e-6);
+});
+
 test('a token taken off the Market starts no new position, however liquid', function () {
     config([
         'market.strategy_accounts.strategies' => ['martingale_long' => ['class' => MartingaleLong::class, 'label' => 'Martingale', 'kind' => 'experiment']],

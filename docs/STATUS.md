@@ -1,9 +1,10 @@
 # Status DEX Simulator
 
-Terakhir diperbarui: 30 November 2026. Perbarui file ini di commit yang sama setiap kali sebuah tugas selesai.
+Terakhir diperbarui: 2 Desember 2026. Perbarui file ini di commit yang sama setiap kali sebuah tugas selesai.
 
 ## Sekarang
 
+- **2 Des 2026: kas akun strategi tidak lagi hilang saat tambahan martingale** (ditemukan saat menyusun AKUN_SISTEM.md): tambahan menulis kas akun yang dimuat di awal putaran, sehingga hasil jual ronde yang ditutup lebih dulu di putaran yang sama hilang. `martingale_long` kurang 305,10 USD (3,05% modal); akun lain cocok sampai sen. Diperbaiki (akun dibaca ulang dan dikunci) dan kas dipulihkan dengan migrasi; drawdown sebelum 2 Des tetap memuat selisih ini. 541 tes lolos. Lihat [DECISIONS.md](DECISIONS.md).
 - **30 Nov 2026: akun eksperimen auto-follow `strong_buy_tp_near`** (pemilik): mengikuti sinyal Strong Buy v9 seperti `strong_buy`, tetapi TP1/TP2/TP3 di 1R, 1,5R, 2R dari harga isiannya (sinyal tetap 1,5/2,5/4R); stop, breakeven setelah TP1, dan jual saat sinyal selesai sama. Studi TP: `dex/review/hasil-30nov-tp.md` (1/1,5/2R -0,06R vs -0,10R per trade pada 96 Strong Buy, tetap negatif). Sinyal dan label versi tidak berubah. 540 tes lolos.
 - **30 Nov 2026: harga analisa dicek terhadap candle 15 menit** (pemilik): kutipan token (DexScreener) yang lebih dari 50% di luar dua candle 15 menit terakhir diganti close candle (`price_candle_tolerance_pct`; 50% karena candle terakhir bisa berumur 25 menit dan gerak sungguhan lewat 5% sekitar 40 kali sehari), kutipan asli di `indicators.price_check`, dicatat di log. Pemicu: ZRO dikutip 4,50-4,63 saat candle 1,11-1,14 (9 dari 3.715 analisa dalam 48 jam); bayangan yang keluar di harga itu mendapat +52R. Label versi tetap `v9-fa8c88`. 539 tes lolos.
 - **30 Nov 2026: close BTC/ETH dari Bybit memakai cadangan bybit.com** bila bybit.id tidak menjawab (pemeliharaan Bybit Indonesia 5 Des 10.00 WIB - 6 Des sekitar 16.00 WIB): filter BTC akun strategi dan `app:market-turn-check`. Candle kedua host identik (uji 30 Nov dari VPS). 538 tes lolos.

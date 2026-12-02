@@ -58,6 +58,7 @@ class StrategyBroker
         $market = $this->snapshot->take($token, now()->getTimestamp());
 
         return DB::transaction(function () use ($account, $token, $entry, $price, $stop, $target, $notional, $checkedUntil, $market): StrategyPosition {
+            $account = StrategyAccount::query()->lockForUpdate()->findOrFail($account->id);
             $costs = $this->swapCost($token, $notional);
             $quantity = $notional / $price;
             $account->update(['cash' => $account->cash - $notional - $costs, 'fees_paid' => $account->fees_paid + $costs]);
@@ -89,7 +90,7 @@ class StrategyBroker
      */
     public function fillLimit(StrategyPosition $position, float $price, int $at): bool
     {
-        $account = $position->account;
+        $account = $position->account->refresh();
         $token = $position->token;
         $notional = min($position->quantity * $price, max(0.0, $account->cash - $this->gas($token)));
 
@@ -101,7 +102,8 @@ class StrategyBroker
 
         $market = $this->snapshot->take($token, $at);
 
-        DB::transaction(function () use ($position, $account, $token, $price, $notional, $at, $market): void {
+        DB::transaction(function () use ($position, $token, $price, $notional, $at, $market): void {
+            $account = StrategyAccount::query()->lockForUpdate()->findOrFail($position->strategy_account_id);
             $costs = $this->swapCost($token, $notional);
             $quantity = $notional / $price;
             $account->update(['cash' => $account->cash - $notional - $costs, 'fees_paid' => $account->fees_paid + $costs]);
@@ -122,11 +124,12 @@ class StrategyBroker
     }
 
     /**
-     * Buys more at `price` (martingale adds); the entry becomes the average.
+     * Buys more at `price` (martingale adds); the entry becomes the average. The account is read again, since a run
+     * loads every position's account once and another position may have changed its cash since (2 Dec 2026 audit).
      */
     public function add(StrategyPosition $position, float $price, float $notional): bool
     {
-        $account = $position->account;
+        $account = $position->account->refresh();
         $token = $position->token;
         $notional = min($notional, $token->liquidity_usd > 0 ? (float) config('market.strategy_accounts.max_liquidity_pct') / 100 * $token->liquidity_usd : $notional);
         $costs = $this->swapCost($token, $notional);
@@ -135,7 +138,8 @@ class StrategyBroker
             return false;
         }
 
-        DB::transaction(function () use ($position, $account, $price, $notional, $costs): void {
+        DB::transaction(function () use ($position, $price, $notional, $costs): void {
+            $account = StrategyAccount::query()->lockForUpdate()->findOrFail($position->strategy_account_id);
             $quantity = $notional / $price;
             $total = $position->remaining + $quantity;
             $account->update(['cash' => $account->cash - $notional - $costs, 'fees_paid' => $account->fees_paid + $costs]);
