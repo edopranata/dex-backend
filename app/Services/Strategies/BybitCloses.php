@@ -52,7 +52,9 @@ class BybitCloses
     }
 
     /**
-     * Rows of /v5/market/kline, newest first as Bybit sends them, from the first host that answers with candles.
+     * Rows of /v5/market/kline, newest first as Bybit sends them, from the first host that answers with candles. An
+     * answer without candles moves on to the next host too (Bybit Indonesia's maintenance, 5-6 Dec 2026, may answer
+     * "OK" with an empty list); it is the result only when no host has candles.
      *
      * @param  array<string, int|string>  $query
      * @return list<array<int, string>>
@@ -62,6 +64,7 @@ class BybitCloses
     public static function klines(array $query): array
     {
         $error = null;
+        $empty = false;
 
         foreach (self::HOSTS as $host) {
             try {
@@ -70,10 +73,18 @@ class BybitCloses
                     throw new RuntimeException("Bybit {$host}: ".(is_array($body) ? ($body['retMsg'] ?? 'tanpa pesan') : 'bukan JSON'));
                 }
 
-                return $body['result']['list'] ?? [];
+                $list = $body['result']['list'] ?? [];
+                if ($list !== []) {
+                    return $list;
+                }
+                $empty = true;
             } catch (Throwable $e) {
                 $error = $e;
             }
+        }
+
+        if ($empty) {
+            return [];
         }
 
         throw $error;

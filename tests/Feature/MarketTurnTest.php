@@ -20,9 +20,9 @@ beforeEach(function () {
 /**
  * 80 closed daily BTC candles flat at 100, then `rising` days climbing above the SMA50, plus today's open candle.
  * Fear & Greed: the last `greedy` days at 60, earlier ones at 30. With `bybitIdDown`, Bybit Indonesia answers with a
- * maintenance page and only Bybit global has the candles.
+ * maintenance page and only Bybit global has the candles; with `bybitIdEmpty`, it answers "OK" without candles.
  */
-function fakeMarket(int $rising, int $greedy, bool $bybitIdDown = false): void
+function fakeMarket(int $rising, int $greedy, bool $bybitIdDown = false, bool $bybitIdEmpty = false): void
 {
     $today = CarbonImmutable::parse('2026-12-20', 'UTC');
     $rows = [];
@@ -36,7 +36,11 @@ function fakeMarket(int $rising, int $greedy, bool $bybitIdDown = false): void
     }
     $candles = Http::response(['retCode' => 0, 'result' => ['list' => array_reverse($rows)]]);
     Http::fake([
-        'api.bybit.id/*' => $bybitIdDown ? Http::response('<html>Pemeliharaan sistem</html>', 503) : $candles,
+        'api.bybit.id/*' => match (true) {
+            $bybitIdDown => Http::response('<html>Pemeliharaan sistem</html>', 503),
+            $bybitIdEmpty => Http::response(['retCode' => 0, 'retMsg' => 'OK', 'result' => ['list' => []]]),
+            default => $candles,
+        },
         'api.bybit.com/*' => $candles,
         'api.alternative.me/*' => Http::response(['data' => $fng]),
     ]);
@@ -55,6 +59,14 @@ test('the command reports each trigger with its progress', function () {
 
 test('BTC closes come from Bybit global while Bybit Indonesia is down for maintenance', function () {
     fakeMarket(rising: 5, greedy: 3, bybitIdDown: true);
+
+    $this->artisan('app:market-turn-check --dry')
+        ->expectsOutputToContain('BTC harian di atas SMA50                         5/14')
+        ->assertSuccessful();
+});
+
+test('an answer from Bybit Indonesia without candles is taken from Bybit global instead', function () {
+    fakeMarket(rising: 5, greedy: 3, bybitIdEmpty: true);
 
     $this->artisan('app:market-turn-check --dry')
         ->expectsOutputToContain('BTC harian di atas SMA50                         5/14')
