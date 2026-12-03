@@ -171,7 +171,8 @@ class SettingsRegistry
                     ['key' => 'market.selection.min_trades', 'label' => 'Lot selesai minimal', 'type' => 'int', 'min' => 1, 'max' => 1000],
                     ['key' => 'market.selection.min_return_pct', 'label' => 'Profit minimal (% modal)', 'type' => 'float', 'min' => -100, 'max' => 1000, 'description' => 'Auto-follow: hasil lot versi strategi sekarang (termasuk yang terbuka) dibanding modal awal. Akun strategi: ekuitas sejak mulai dibanding modal awal. Lolos bila di atas angka ini; win rate hanya ditampilkan.'],
                     ['key' => 'market.selection.min_avg_r', 'label' => 'Rata-rata R per lot minimal (lot ber-stop)', 'type' => 'float', 'min' => -5, 'max' => 5, 'step' => 0.05],
-                    ['key' => 'market.selection.max_drawdown_pct', 'label' => 'Drawdown ekuitas maksimal (%)', 'type' => 'float', 'min' => 1, 'max' => 100],
+                    ['key' => 'market.selection.max_drawdown_pct', 'label' => 'Drawdown terealisasi maksimal (%)', 'type' => 'float', 'min' => 1, 'max' => 100],
+                    ['key' => 'market.selection.max_open_loss_pct', 'label' => 'Rugi berjalan maksimal (% modal)', 'type' => 'float', 'min' => 1, 'max' => 100],
                 ],
             ],
             [

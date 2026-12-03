@@ -105,7 +105,7 @@ Menu Token Baru (`/new-pairs`, `NewPairsView.vue`; API `GET /api/new-pairs`, `/a
 ## Seleksi akun (sejak 28 Nov 2026)
 
 - `AccountSelection` menilai akun auto-follow (`User::AUTO_FOLLOW_ACCOUNTS`) dengan batas `market.selection` (bisa diubah di Admin → Pengaturan) dari lot `AccountReport::lots` milik versi `StrategyVersion::current()`. Angka semua versi ikut dikirim sebagai pembanding.
-- R per lot sama dengan laporan akun. Menang > +0,05R, impas ±0,05R (tetap di pembagi win rate). Profit dan drawdown hanya dari trade selesai (sejak 3 Des 2026): `return_pct` = jumlah hasil bersih selesai / modal, `drawdown_pct` = `realizedDrawdownPct` (saldo modal + hasil selesai, urut waktu tutup), `open_pct` = ekuitas sekarang dikurangi itu (profit berjalan, tidak dinilai). Auto-follow: lot selesai versi ini; lot terbuka (penjualan sebagian + sisa di harga) masuk `open_pct`.
+- R per lot sama dengan laporan akun. Menang > +0,05R, impas ±0,05R (tetap di pembagi win rate). Profit dan drawdown hanya dari trade selesai (sejak 3 Des 2026): `return_pct` = jumlah hasil bersih selesai / modal, `drawdown_pct` = `realizedDrawdownPct` (saldo modal + hasil selesai, urut waktu tutup), `open_pct` = ekuitas sekarang dikurangi itu (profit berjalan); `open_pct` ≤ −`max_open_loss_pct` adalah satu-satunya syarat yang melihat posisi terbuka. Auto-follow: lot selesai versi ini; lot terbuka (penjualan sebagian + sisa di harga) masuk `open_pct`.
 - API `GET /api/reports/selection`, halaman `SelectionView` (menu Seleksi akun), baris "Seleksi akun" di ringkasan harian Telegram.
 
 ## Akun strategi dari FutureSim (sejak 28 Nov 2026)

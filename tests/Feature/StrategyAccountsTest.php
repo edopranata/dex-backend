@@ -333,14 +333,16 @@ test('the trend account holds cbBTC while BTC closes above its SMA50 and sells w
 
 test('strategy accounts appear in the selection with their start and profit, the benchmark left out', function () {
     app(SettingsStore::class)->set(['market.selection.min_trades' => 2]);
-    // Net +25 on 10,000: +0.25%.
-    $account = StrategyAccount::factory()->create(['key' => 'willy', 'started_at' => '2026-11-28 18:00:00', 'cash' => 10_025]);
+    // Net +25 on 10,000: +0.25% realized. Open: 1,000 tokens bought at 1.2, now 1.0: -200, -2% running.
+    $account = StrategyAccount::factory()->create(['key' => 'willy', 'started_at' => '2026-11-28 18:00:00', 'cash' => 10_025 - 1200]);
     StrategyAccount::factory()->create(['key' => 'hold_btc', 'kind' => 'benchmark']);
     foreach ([75.0, -50.0] as $net) {
         StrategyPosition::query()->create(['strategy_account_id' => $account->id, 'token_id' => $this->token->id, 'status' => 'closed', 'quantity' => 1000,
             'remaining' => 0, 'entry_price' => 1, 'cost_basis' => 1000, 'stop' => 0.95, 'state' => ['initial_risk' => 50], 'entry_reason' => 'uji',
             'opened_at' => now(), 'checked_until' => 0, 'closed_at' => now(), 'net_pnl' => $net]);
     }
+    StrategyPosition::query()->create(['strategy_account_id' => $account->id, 'token_id' => $this->token->id, 'status' => 'open', 'quantity' => 1000,
+        'remaining' => 1000, 'entry_price' => 1.2, 'cost_basis' => 1200, 'state' => [], 'entry_reason' => 'uji', 'opened_at' => now(), 'checked_until' => 0]);
     StrategySnapshot::query()->create(['strategy_account_id' => $account->id, 'equity' => 10_000, 'cash' => 10_000, 'taken_at' => now()]);
 
     $response = $this->actingAs(User::factory()->create())->getJson('/api/reports/selection')->assertOk();
@@ -349,7 +351,14 @@ test('strategy accounts appear in the selection with their start and profit, the
     expect($rows->keys()->all())->toBe(['willy'])
         ->and($rows['willy'])->toMatchArray(['status' => 'active', 'closed' => 2, 'wins' => 1, 'losses' => 1, 'win_rate' => 50, 'avg_r' => 0.25, 'avg_pct' => 1.25, 'return_pct' => 0.25])
         ->and($rows['willy']['started_at'])->toStartWith('2026-11-28T18:00:00')
+        ->and($rows['willy']['open_pct'])->toEqualWithDelta(-2, 1e-6)
         ->and($rows['willy']['reasons'])->toBe([]);
+
+    // The one limit on what is open: a running loss as deep as max_open_loss_pct keeps the account out.
+    app(SettingsStore::class)->set(['market.selection.max_open_loss_pct' => 1.5]);
+    $row = collect($this->getJson('/api/reports/selection')->assertOk()->json('strategy_accounts'))->firstWhere('key', 'willy');
+
+    expect($row)->toMatchArray(['status' => 'failed', 'reasons' => ['Rugi berjalan 2% tidak di bawah 1,5%']]);
 });
 
 test('every ported rule reads DEX candles without errors on a 4h close', function () {

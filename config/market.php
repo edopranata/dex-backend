@@ -490,12 +490,15 @@ return [
     // Seleksi akun sistem (rancangan disetujui pemilik 28 Nov 2026, docs/RANCANGAN_SELEKSI_AKUN.md di repo bersama):
     // akun auto-follow aktif kalau lot selesai versi strategi sekarang >= min_trades, profit (lot versi ini, % modal awal)
     // > min_return_pct (pemilik 29 Nov 2026; win rate hanya ditampilkan), rata-rata R per lot >= min_avg_r, dan drawdown
-    // ekuitas < max_drawdown_pct %. Akun strategi: profit = ekuitas sejak mulai. Bisa diubah di Admin -> Pengaturan.
+    // terealisasi < max_drawdown_pct %, semuanya dari lot/posisi selesai (pemilik 3 Des 2026); rugi berjalan yang masih
+    // terbuka < max_open_loss_pct % modal. Bisa diubah di Admin -> Pengaturan.
     'selection' => [
         'min_trades' => 30,
         'min_return_pct' => 0.0,
         'min_avg_r' => 0.1,
         'max_drawdown_pct' => 15.0,
+        // Rugi posisi yang masih terbuka (profit berjalan) paling dalam, % modal (pemilik 3 Des 2026).
+        'max_open_loss_pct' => 10.0,
     ],
 
     /*

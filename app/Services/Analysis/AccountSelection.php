@@ -18,7 +18,8 @@ use Illuminate\Support\Collection;
  *
  * Owner 3 Dec 2026: the limits count closed lots and positions only. Profit is their net over the starting balance and
  * the drawdown is the largest fall of that realized balance, in the order they closed. What is still open (at the
- * price) is shown apart as the running profit and never decides the status.
+ * price) is shown apart as the running profit. Only one limit looks at it (owner,
+ * same day): a running loss as deep as max_open_loss_pct % of the starting balance keeps an account out.
  *
  * A lot's R is the one AccountReport gives (realized P&L over the risk at entry, to the signal's stop). A lot wins above
  * +0.05R and is even within ±0.05R; one without R wins above zero. The win rate is wins over all closed lots, even ones
@@ -37,7 +38,7 @@ class AccountSelection
     public function __construct(private AccountReport $report, private StrategyBroker $broker) {}
 
     /**
-     * @return array{limits: array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}, version: string, accounts: list<array<string, mixed>>}
+     * @return array{limits: array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float, max_open_loss_pct: float}, version: string, accounts: list<array<string, mixed>>}
      */
     public function build(): array
     {
@@ -68,7 +69,7 @@ class AccountSelection
     }
 
     /**
-     * @return array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}
+     * @return array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float, max_open_loss_pct: float}
      */
     public static function limits(): array
     {
@@ -77,11 +78,12 @@ class AccountSelection
             'min_return_pct' => (float) config('market.selection.min_return_pct'),
             'min_avg_r' => (float) config('market.selection.min_avg_r'),
             'max_drawdown_pct' => (float) config('market.selection.max_drawdown_pct'),
+            'max_open_loss_pct' => (float) config('market.selection.max_open_loss_pct'),
         ];
     }
 
     /**
-     * @param  array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}  $limits
+     * @param  array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float, max_open_loss_pct: float}  $limits
      * @return array<string, mixed>
      */
     private function judge(string $key, string $label, User $account, string $version, array $limits): array
@@ -114,6 +116,9 @@ class AccountSelection
             if ($drawdown >= $limits['max_drawdown_pct']) {
                 $reasons[] = 'Drawdown '.self::decimal($drawdown).'% tidak di bawah '.self::decimal($limits['max_drawdown_pct']).'%';
             }
+            if ($openPct <= -$limits['max_open_loss_pct']) {
+                $reasons[] = 'Rugi berjalan '.self::decimal(-$openPct).'% tidak di bawah '.self::decimal($limits['max_open_loss_pct']).'%';
+            }
 
             $status = $reasons === [] ? self::ACTIVE : self::FAILED;
         }
@@ -137,7 +142,7 @@ class AccountSelection
      * A strategy account from FutureSim (28 Nov 2026) on its closed positions, as FutureSim judges its own: R is the net
      * result over the risk at entry; a position without a stop has no R and counts as won above zero.
      *
-     * @param  array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}  $limits
+     * @param  array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float, max_open_loss_pct: float}  $limits
      * @return array<string, mixed>
      */
     private function judgeStrategy(StrategyAccount $account, array $limits): array
@@ -157,7 +162,7 @@ class AccountSelection
         $drawdown = self::realizedDrawdownPct($start, $nets);
         $returnPct = $start > 0 ? round(array_sum($nets) / $start * 100, 2) : 0.0;
         $openPct = $start > 0 ? round(($this->broker->equity($account) / $start - 1) * 100 - $returnPct, 2) : 0.0;
-        [$status, $reasons] = $this->verdict($tally, $drawdown, $returnPct, $limits, 'trade selesai', partial: $tally['r_trades'] < $tally['closed']);
+        [$status, $reasons] = $this->verdict($tally, $drawdown, $returnPct, $openPct, $limits, 'trade selesai', partial: $tally['r_trades'] < $tally['closed']);
 
         return [
             'key' => $account->key,
@@ -180,11 +185,12 @@ class AccountSelection
      * Status and reasons from a tally and the drawdown.
      *
      * @param  array{closed: int, wins: int, even: int, losses: int, win_rate: float|null, avg_r: float|null, r_trades: int}  $tally
-     * @param  float  $returnPct  Profit since the start, % of the starting balance.
-     * @param  array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}  $limits
+     * @param  float  $returnPct  Realized profit since the start, % of the starting balance.
+     * @param  float  $openPct  Running profit of what is still open, % of the starting balance.
+     * @param  array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float, max_open_loss_pct: float}  $limits
      * @return array{0: string, 1: list<string>}
      */
-    private function verdict(array $tally, float $drawdown, float $returnPct, array $limits, string $unit, bool $partial = false): array
+    private function verdict(array $tally, float $drawdown, float $returnPct, float $openPct, array $limits, string $unit, bool $partial = false): array
     {
         $closed = $tally['closed'];
         if ($closed < $limits['min_trades']) {
@@ -201,6 +207,9 @@ class AccountSelection
         }
         if ($drawdown >= $limits['max_drawdown_pct']) {
             $reasons[] = 'Drawdown '.self::decimal($drawdown).'% tidak di bawah '.self::decimal($limits['max_drawdown_pct']).'%';
+        }
+        if ($openPct <= -$limits['max_open_loss_pct']) {
+            $reasons[] = 'Rugi berjalan '.self::decimal(-$openPct).'% tidak di bawah '.self::decimal($limits['max_open_loss_pct']).'%';
         }
 
         return [$reasons === [] ? self::ACTIVE : self::FAILED, $reasons];
