@@ -166,7 +166,7 @@ class SettingsRegistry
             [
                 'key' => 'selection',
                 'label' => 'Seleksi akun',
-                'description' => 'Batas status Aktif di halaman Seleksi akun, untuk lot akun auto-follow pada versi strategi sekarang. Dihitung setelah fee, gas, dan price impact; drawdown ekuitas memasukkan posisi yang masih terbuka.',
+                'description' => 'Batas status Aktif di halaman Seleksi akun, untuk lot akun auto-follow pada versi strategi sekarang. Dihitung hanya dari lot dan trade yang sudah selesai, setelah fee, gas, dan price impact (pemilik 3 Des 2026): profit dan drawdown terealisasi; posisi yang masih terbuka tidak dihitung.',
                 'fields' => [
                     ['key' => 'market.selection.min_trades', 'label' => 'Lot selesai minimal', 'type' => 'int', 'min' => 1, 'max' => 1000],
                     ['key' => 'market.selection.min_return_pct', 'label' => 'Profit minimal (% modal)', 'type' => 'float', 'min' => -100, 'max' => 1000, 'description' => 'Auto-follow: hasil lot versi strategi sekarang (termasuk yang terbuka) dibanding modal awal. Akun strategi: ekuitas sejak mulai dibanding modal awal. Lolos bila di atas angka ini; win rate hanya ditampilkan.'],

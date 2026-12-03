@@ -67,8 +67,9 @@ test('an account is judged on the lots of the current strategy version, with eve
         ->and(selectionOf('strong_buy'))->toMatchArray(['status' => 'insufficient', 'closed' => 0, 'reasons' => ['Baru 0 dari 2 lot selesai di versi ini']]);
 });
 
-test('a losing account fails on its profit and its R, and a drawdown in the equity history keeps it out too', function () {
-    // +2.93R once, -1.06R three times: about -0.06R per lot.
+test('a losing account fails on its realized profit and its R; the equity history and open lots do not count', function () {
+    // +2.93R once, -1.06R three times: about -0.06R per lot. Owner 3 Dec 2026: only closed lots decide, so the fall of the
+    // equity snapshots does not, and the drawdown is the realized balance's (a few dollars on 10,000).
     selectedLot(won: true);
     selectedLot(won: false);
     selectedLot(won: false);
@@ -80,10 +81,10 @@ test('a losing account fails on its profit and its R, and a drawdown in the equi
 
     expect($row['status'])->toBe('failed')
         ->and($row['win_rate'])->toEqual(25)
-        ->and($row['drawdown_pct'])->toEqual(25)
-        ->and($row['reasons'])->toHaveCount(3)
+        ->and($row['drawdown_pct'])->toBeLessThan(1)
+        ->and($row['open_pct'])->toEqual(0)
+        ->and($row['reasons'])->toHaveCount(2)
         ->and($row['return_pct'])->toBeLessThan(0)
         ->and($row['reasons'][0])->toStartWith('Profit -')
-        ->and($row['reasons'][1])->toStartWith('Rata-rata −0,0')
-        ->and($row['reasons'][2])->toBe('Drawdown 25% tidak di bawah 15%');
+        ->and($row['reasons'][1])->toStartWith('Rata-rata −0,0');
 });

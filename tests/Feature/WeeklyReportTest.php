@@ -24,7 +24,7 @@ test('the weekly report lists the auto-follow accounts, each traded strategy acc
 
     $this->artisan('app:weekly-report', ['--print' => true])
         ->expectsOutputToContain('Auto-follow')
-        ->expectsOutputToContain('• martingale_long: 1/2 trade · profit +1,2% · R – · DD 0% · biaya 0,35%')
+        ->expectsOutputToContain('• martingale_long: 1/2 trade · profit +1,2% · R – · DD 0,3% · biaya 0,35%')
         ->expectsOutputToContain('Belum pernah masuk (1): ttm_squeeze_long')
         ->assertSuccessful();
 });

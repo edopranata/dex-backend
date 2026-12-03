@@ -2,14 +2,11 @@
 
 namespace App\Services\Analysis;
 
-use App\Models\EquitySnapshot;
 use App\Models\Signal;
 use App\Models\StrategyAccount;
 use App\Models\StrategyPosition;
-use App\Models\StrategySnapshot;
 use App\Models\User;
 use App\Services\Strategies\StrategyBroker;
-use App\Services\Trading\PortfolioSummary;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -17,7 +14,11 @@ use Illuminate\Support\Collection;
  * Judges the auto-follow accounts against the selection limits in config market.selection (owner, 28 Nov 2026): enough
  * closed lots of the current strategy version, their profit as % of the starting balance (owner 29 Nov 2026: the win
  * rate is shown, no longer required) and an average R per lot after fees, gas and price impact,
- * and an equity drawdown that counts the lots still open.
+ * and a drawdown.
+ *
+ * Owner 3 Dec 2026: the limits count closed lots and positions only. Profit is their net over the starting balance and
+ * the drawdown is the largest fall of that realized balance, in the order they closed. What is still open (at the
+ * price) is shown apart as the running profit and never decides the status.
  *
  * A lot's R is the one AccountReport gives (realized P&L over the risk at entry, to the signal's stop). A lot wins above
  * +0.05R and is even within ±0.05R; one without R wins above zero. The win rate is wins over all closed lots, even ones
@@ -33,7 +34,7 @@ class AccountSelection
 
     private const EVEN_R = 0.05;
 
-    public function __construct(private AccountReport $report, private PortfolioSummary $portfolio, private StrategyBroker $broker) {}
+    public function __construct(private AccountReport $report, private StrategyBroker $broker) {}
 
     /**
      * @return array{limits: array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float}, version: string, accounts: list<array<string, mixed>>}
@@ -88,10 +89,13 @@ class AccountSelection
         $lots = $this->report->lots($account, null);
         $versionLots = $lots->filter(fn (array $lot): bool => $lot['signal']['version'] === $version);
         $current = $this->tally($versionLots);
-        $drawdown = $this->drawdownPct($account);
-        // Profit of this version's lots (open ones at the price) over the starting balance.
-        $returnPct = round(((float) $versionLots->sum('pnl_usd') + (float) $versionLots->where('status', 'open')->sum('unrealized_usd'))
-            / max(1.0, (float) config('market.simulator.starting_balance')) * 100, 2);
+        $start = max(1.0, (float) config('market.simulator.starting_balance'));
+        $closedLots = $versionLots->where('status', 'closed')->sortBy('closed_at');
+        $openLots = $versionLots->where('status', 'open');
+        // Realized: this version's closed lots. Running: what its open lots have sold so far plus the rest at the price.
+        $drawdown = self::realizedDrawdownPct($start, $closedLots->pluck('pnl_usd')->map(fn (mixed $pnl): float => (float) $pnl)->values()->all());
+        $returnPct = round((float) $closedLots->sum('pnl_usd') / $start * 100, 2);
+        $openPct = round(((float) $openLots->sum('pnl_usd') + (float) $openLots->sum('unrealized_usd')) / $start * 100, 2);
         $closed = $current['closed'];
         $reasons = [];
 
@@ -123,6 +127,7 @@ class AccountSelection
             'open' => $lots->where('status', 'open')->count(),
             'drawdown_pct' => $drawdown,
             'return_pct' => $returnPct,
+            'open_pct' => $openPct,
             'all_versions' => array_intersect_key($this->tally($lots), array_flip(['closed', 'win_rate', 'avg_r'])),
             'account_started_at' => $account->created_at?->toIso8601String(),
         ];
@@ -137,7 +142,8 @@ class AccountSelection
      */
     private function judgeStrategy(StrategyAccount $account, array $limits): array
     {
-        $positions = StrategyPosition::query()->where('strategy_account_id', $account->id)->get(['status', 'state', 'net_pnl', 'cost_basis']);
+        $positions = StrategyPosition::query()->where('strategy_account_id', $account->id)->orderBy('closed_at')->orderBy('id')
+            ->get(['status', 'state', 'net_pnl', 'cost_basis']);
         $closed = $positions->where('status', StrategyPosition::CLOSED);
         $lots = $closed->map(function (StrategyPosition $position): array {
             $risk = (float) ($position->state['initial_risk'] ?? 0);
@@ -146,8 +152,11 @@ class AccountSelection
         });
         $tally = $this->tally($lots->values());
         $pcts = $closed->filter(fn (StrategyPosition $p): bool => $p->cost_basis > 0)->map(fn (StrategyPosition $p): float => $p->net_pnl / $p->cost_basis * 100);
-        $drawdown = $this->strategyDrawdownPct($account);
-        $returnPct = $account->starting_balance > 0 ? round(($this->broker->equity($account) / $account->starting_balance - 1) * 100, 2) : 0.0;
+        $start = (float) $account->starting_balance;
+        $nets = $closed->map(fn (StrategyPosition $p): float => (float) $p->net_pnl)->values()->all();
+        $drawdown = self::realizedDrawdownPct($start, $nets);
+        $returnPct = $start > 0 ? round(array_sum($nets) / $start * 100, 2) : 0.0;
+        $openPct = $start > 0 ? round(($this->broker->equity($account) / $start - 1) * 100 - $returnPct, 2) : 0.0;
         [$status, $reasons] = $this->verdict($tally, $drawdown, $returnPct, $limits, 'trade selesai', partial: $tally['r_trades'] < $tally['closed']);
 
         return [
@@ -162,6 +171,7 @@ class AccountSelection
             'avg_pct' => $pcts->isEmpty() ? null : round((float) $pcts->avg(), 2),
             'drawdown_pct' => $drawdown,
             'return_pct' => $returnPct,
+            'open_pct' => $openPct,
             'started_at' => $account->started_at->toIso8601String(),
         ];
     }
@@ -209,13 +219,24 @@ class AccountSelection
         }.str_pad((string) (100000 - $row['closed']), 6, '0', STR_PAD_LEFT))->values()->all();
     }
 
-    private function strategyDrawdownPct(StrategyAccount $account): float
+    /**
+     * Largest fall from a peak of the realized balance: the starting balance plus each closed lot's or position's net, in
+     * the order they closed.
+     *
+     * @param  list<float>  $nets
+     */
+    public static function realizedDrawdownPct(float $start, array $nets): float
     {
-        $snapshots = StrategySnapshot::query()->where('strategy_account_id', $account->id)->orderBy('taken_at')->pluck('equity')
-            ->push($this->broker->equity($account))
-            ->map(fn (mixed $equity): EquitySnapshot => new EquitySnapshot(['equity_usd' => (float) $equity]));
+        $balance = $peak = $start;
+        $worst = 0.0;
 
-        return PerformanceReport::maxDrawdownPct($snapshots, $account->starting_balance) ?? 0.0;
+        foreach ($nets as $net) {
+            $balance += $net;
+            $peak = max($peak, $balance);
+            $worst = max($worst, $peak > 0 ? ($peak - $balance) / $peak * 100 : 0.0);
+        }
+
+        return round($worst, 2);
     }
 
     /**
@@ -253,18 +274,6 @@ class AccountSelection
             'avg_r' => $rs === [] ? null : round(array_sum($rs) / count($rs), 2),
             'r_trades' => count($rs),
         ];
-    }
-
-    /**
-     * Largest fall from a peak of the equity snapshots, counting the start and the equity now (open lots at the price).
-     */
-    private function drawdownPct(User $account): float
-    {
-        $portfolio = $this->portfolio->for($account);
-        $snapshots = EquitySnapshot::query()->where('user_id', $account->id)->orderBy('sampled_at')->get(['equity_usd'])
-            ->push(new EquitySnapshot(['equity_usd' => $portfolio['equity_usd']]));
-
-        return PerformanceReport::maxDrawdownPct($snapshots, (float) $portfolio['starting_balance']) ?? 0.0;
     }
 
     /**

@@ -105,7 +105,7 @@ Menu Token Baru (`/new-pairs`, `NewPairsView.vue`; API `GET /api/new-pairs`, `/a
 ## Seleksi akun (sejak 28 Nov 2026)
 
 - `AccountSelection` menilai akun auto-follow (`User::AUTO_FOLLOW_ACCOUNTS`) dengan batas `market.selection` (bisa diubah di Admin → Pengaturan) dari lot `AccountReport::lots` milik versi `StrategyVersion::current()`. Angka semua versi ikut dikirim sebagai pembanding.
-- R per lot sama dengan laporan akun. Menang > +0,05R, impas ±0,05R (tetap di pembagi win rate). Drawdown dari snapshot ekuitas akun plus ekuitas sekarang (`PerformanceReport::maxDrawdownPct`).
+- R per lot sama dengan laporan akun. Menang > +0,05R, impas ±0,05R (tetap di pembagi win rate). Profit dan drawdown hanya dari trade selesai (sejak 3 Des 2026): `return_pct` = jumlah hasil bersih selesai / modal, `drawdown_pct` = `realizedDrawdownPct` (saldo modal + hasil selesai, urut waktu tutup), `open_pct` = ekuitas sekarang dikurangi itu (profit berjalan, tidak dinilai). Auto-follow: lot selesai versi ini; lot terbuka (penjualan sebagian + sisa di harga) masuk `open_pct`.
 - API `GET /api/reports/selection`, halaman `SelectionView` (menu Seleksi akun), baris "Seleksi akun" di ringkasan harian Telegram.
 
 ## Akun strategi dari FutureSim (sejak 28 Nov 2026)
@@ -123,7 +123,7 @@ Setiap akun, patokan backtest, dan hasil live-nya ada di [AKUN_SISTEM.md](AKUN_S
 - `Bars` membaca candle DEX. Candle 1h dan 4h dibangun dari 15m, dan volume dalam USD juga dipakai sebagai turnover. `Indicators` disalin dari SpotSim supaya hitungannya sama dengan sumber strategi.
 - Filter BTC > SMA50, ETH > SMA50, dan BTC di atas EMA200 4 jam memakai klines spot Bybit Indonesia (`BybitCloses`, satu permintaan per candle, di-cache), sumber yang sama dengan FutureSim dan `app:market-turn-check`. Alasannya, candle harian cbBTC baru 38 hari pada 28 Nov.
 - `strategies:run` dijadwalkan pada :08, :23, dan :38, dan `--snapshot` pada :53. `StrategyRunner` bekerja dalam dua tahap:
-  - **Posisi:** tiap candle 15m baru dicek untuk isian order limit (atau kedaluwarsa, atau target tersentuh lebih dulu), stop (diisi di stop, atau di open bila candle dibuka di bawahnya), target, dan tambahan martingale. Setelah itu dicek batas waktu, lalu exit milik rule, sekali per jam tutup.
+  - **Posisi:** tiap candle 15m baru yang sudah tutup minimal satu siklus (umur ≥ 30 menit sejak dibuka, sejak 3 Des 2026, supaya candle sudah diambil ulang GeckoTerminal) dicek untuk isian order limit (atau kedaluwarsa, atau target tersentuh lebih dulu), stop (diisi di stop, atau di open bila candle dibuka di bawahnya), target, dan tambahan martingale. Setelah itu dicek batas waktu, lalu exit milik rule, sekali per jam tutup.
   - **Entry:** sekali per token per jam tutup, bila candle 1h token jam itu sudah tersimpan (dan candle 4h-nya saat penutupan 4 jam), likuiditasnya minimal `min_liquidity_usd`, dan akun masih punya slot. Token dikerjakan satu per satu supaya candle yang dimuat dipakai bersama semua akun. Koin yang punya beberapa pool (rantai dan alamat token sama) hanya diputuskan di pool paling likuid, dan akun yang sudah memegang koin itu di pool mana pun tidak masuk lagi (sejak 29 Nov 2026). Token yang candle-nya datang terlambat lebih dari satu jam dilewati, tidak dimasuki terlambat.
 - `StrategyBroker`:
   - harga masuk memakai harga live token bila segar (maksimal 10 menit), selain itu close 15m terakhir;

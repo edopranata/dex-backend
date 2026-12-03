@@ -124,8 +124,11 @@ class StrategyRunner
      */
     private function follow(StrategyPosition $position, Strategy $strategy, StrategyContext $context): int
     {
+        // A quarter is judged one cycle after it closed (audit 2 Dec 2026): GeckoTerminal's newest closed candle can still
+        // be missing late trades when first fetched (NVDAc #110 reached its target in a high that only came later), and
+        // the next candle sync fetches it again.
         $candles = Candle::query()->where('token_id', $position->token_id)->where('timeframe', '15m')
-            ->where('open_time', '>', $position->checked_until)->where('open_time', '<=', $context->now - 900)
+            ->where('open_time', '>', $position->checked_until)->where('open_time', '<=', $context->now - 1800)
             ->orderBy('open_time')->get(['open_time', 'open', 'high', 'low', 'close']);
 
         foreach ($candles as $candle) {

@@ -89,9 +89,14 @@ test('an entry with a stop loses about half a percent of equity at the stop, cos
         ->and($position->state['initial_risk'])->toEqualWithDelta($position->quantity * 0.05, 1e-6)
         ->and($account->cash)->toEqualWithDelta(10_000 - $position->cost_basis, 1e-6);
 
-    // The 08:15 candle opens at 0.99 and trades through the stop.
+    // The 08:15 candle opens at 0.99 and trades through the stop. It is judged one cycle after it closed (audit 2 Dec
+    // 2026: the first fetch of a candle can still miss late trades), so not at 08:38 but at 08:53.
     quarter($this->token, '2026-11-28 08:15', 0.99, 0.995, 0.94, 0.945);
     $this->travelTo(CarbonImmutable::parse('2026-11-28 08:38:00', 'UTC'));
+    app(StrategyRunner::class)->run();
+    expect($position->refresh()->status)->toBe('open');
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-28 08:53:00', 'UTC'));
     app(StrategyRunner::class)->run();
 
     $position->refresh();
@@ -108,7 +113,7 @@ test('a target at twice the risk is sold at the target', function () {
 
     quarter($this->token, '2026-11-28 08:15', 1.0, 1.02, 0.99, 1.01);
     quarter($this->token, '2026-11-28 08:30', 1.01, 1.12, 1.0, 1.11);
-    $this->travelTo(CarbonImmutable::parse('2026-11-28 08:53:00', 'UTC'));
+    $this->travelTo(CarbonImmutable::parse('2026-11-28 09:08:00', 'UTC'));
     app(StrategyRunner::class)->run();
 
     $position = StrategyPosition::query()->sole();
@@ -143,7 +148,7 @@ test('a limit entry waits, fills at the limit, and an unfilled one expires or is
     quarter($this->token, '2026-11-28 08:15', 1.0, 1.01, 0.99, 1.0);
     quarter($this->token, '2026-11-28 08:30', 0.985, 0.99, 0.97, 0.975);
     quarter($this->token, '2026-11-28 08:45', 0.98, 1.21, 0.975, 1.2);
-    $this->travelTo(CarbonImmutable::parse('2026-11-28 09:08:00', 'UTC'));
+    $this->travelTo(CarbonImmutable::parse('2026-11-28 09:23:00', 'UTC'));
     app(StrategyRunner::class)->run();
 
     $filled->refresh();
@@ -161,7 +166,7 @@ test('a limit entry waits, fills at the limit, and an unfilled one expires or is
     quarter($never, '2026-11-28 08:15', 1.0, 1.01, 0.99, 1.0);
     quarter($never, '2026-11-28 09:00', 1.0, 1.01, 0.99, 1.0);
     quarter($runaway, '2026-11-28 08:15', 1.0, 1.25, 0.99, 1.2);
-    $this->travelTo(CarbonImmutable::parse('2026-11-28 09:23:00', 'UTC'));
+    $this->travelTo(CarbonImmutable::parse('2026-11-28 09:38:00', 'UTC'));
     app(StrategyRunner::class)->run();
 
     expect(StrategyPosition::query()->where('token_id', $never->id)->sole()->exit_reason)->toBe('Order limit kedaluwarsa')
@@ -182,7 +187,7 @@ test('a martingale round adds 1.5 times more 2% lower and sells everything 1.5% 
     // Down to 0.975: the first add at 0.98, 1.5 units; the target moves to 1.5% over the new average.
     quarter($this->token, '2026-11-28 08:15', 0.99, 0.99, 0.975, 0.976);
     quarter($this->token, '2026-11-28 08:30', 0.976, 1.01, 0.976, 1.005);
-    $this->travelTo(CarbonImmutable::parse('2026-11-28 08:53:00', 'UTC'));
+    $this->travelTo(CarbonImmutable::parse('2026-11-28 09:08:00', 'UTC'));
     app(StrategyRunner::class)->run();
 
     $position->refresh();
