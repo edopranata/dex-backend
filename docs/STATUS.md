@@ -4,7 +4,7 @@ Terakhir diperbarui: 4 Desember 2026. Perbarui file ini di commit yang sama seti
 
 ## Sekarang
 
-- **4 Des 2026: bahan review v9 pada 40 sinyal selesai** (`dex/review/hasil-v9-review-04dec.md`, skrip `v9-review.php`): -0,01R per sinyal, total -0,49R, PF 0,92, menang 40%; kriteria rata-rata, total, dan PF tidak lolos, drawdown auto-follow 9,41% lolos. Di periode yang sama bayangan `v7_rule` -0,15R (661) dan `v8_rule` -0,16R (600) dengan exit sama; `btc_follower` yang ditahan v9 -0,16R (386, -61R). Tapi token yang tidak ikut BTC juga -0,15R (238), tren 4 jam BTC tidak pernah naik selama v9, dan sinyal hanya dari 7 token (BTW 16 kali). Menunggu pilihan pemilik.
+- **4 Des 2026: bahan review v9 pada 40 sinyal selesai** (`dex/review/hasil-v9-review-04dec.md`, skrip `v9-review.php`): -0,01R per sinyal, total -0,49R, PF 0,92, menang 40%; kriteria rata-rata, total, dan PF tidak lolos, drawdown auto-follow 9,41% lolos. Di periode yang sama bayangan `v7_rule` -0,15R (661) dan `v8_rule` -0,16R (600) dengan exit sama; `btc_follower` yang ditahan v9 -0,16R (386, -61R). Tapi token yang tidak ikut BTC juga -0,15R (238), tren 4 jam BTC tidak pernah naik selama v9, dan sinyal hanya dari 7 token (BTW 16 kali). Pemilik memilih A (4 Des): v9 tetap, review lagi sekitar 80 sinyal ([DECISIONS.md](DECISIONS.md)).
 - **3 Des 2026: close BTC/ETH dari Bybit juga pindah ke bybit.com bila bybit.id menjawab "OK" tanpa candle** (persiapan pemeliharaan 5-6 Des, pemilik). 543 tes lolos.
 - **3 Des 2026: Seleksi akun hanya dari trade yang sudah selesai** (pemilik): profit dan drawdown terealisasi menentukan status; posisi terbuka tampil terpisah sebagai profit berjalan (tabel Seleksi akun, laporan mingguan dalam kurung), dan hanya menggugurkan akun bila rugi berjalan −10% modal atau lebih dalam (batas `max_open_loss_pct` di Admin). Lihat [DECISIONS.md](DECISIONS.md). Auto-follow memakai lot versi ini; penjualan sebagian lot yang masih terbuka masuk profit berjalan. Audit 2 Des: akun strategi kini menilai candle 15 menit satu siklus setelah tutup, karena candle pertama dari GeckoTerminal bisa belum lengkap (NVDAc #110). 542 tes lolos.
 - **2 Des 2026: [AKUN_SISTEM.md](AKUN_SISTEM.md)**: satu catatan per akun sistem (7 auto-follow, 17 akun strategi) dan sinyal bayangan v9, dengan patokan, hasil live, dan pertanyaan review. Ditemukan saat menyusun: Seleksi akun dan laporan mingguan menghitung 3 lot v6 di `all`/`strong_buy` dan 1 di `bsc` sebagai terbuka, karena jual otomatis saat Sell (16-18 Nov) tidak tertaut ke lotnya; diperbaiki di laporan 2 Des (pemilik setuju, DECISIONS 2 Des). 542 tes lolos.
@@ -105,11 +105,11 @@ Terakhir diperbarui: 4 Desember 2026. Perbarui file ini di commit yang sama seti
 |---|---|
 | 13 Nov pagi | Sentimen berita tidak lagi jatuh ke kamus kata (24 berita pada 11-12 Nov, sebelum perbaikan penghitung Gemini); hasil Birdeye hari kedua |
 | Sekitar Feb 2027, atau saat riwayat candle 4 jam >= 6 bulan untuk >= 100 token | Uji ulang strategi swing Fibonacci 4 jam (aturan akun FutureSim `swing_fib_4h`, hanya long) di token DEX. Uji 20 Nov: 30 trade dari 140 token (riwayat 4 jam median 55 hari), tanpa biaya +0,03R, dengan biaya DEX -0,10R; terlalu sedikit untuk disimpulkan (pemilik: simpan untuk nanti). Bisa dipercepat dengan mengunduh riwayat GeckoTerminal dari laptop (sekitar 280 permintaan). Bahan: `dex/review/hasil-20nov-swing-fib.md`, `swing-fib-dex.py` |
+| Sekitar 80 sinyal v9 selesai, atau tren 4 jam BTC naik | Review v9 berikutnya dengan `bash dex/review/v9-review.sh`: per kelompok korelasi saat BTC naik (bagian 5), konfirmasi candle 1 jam, dan batas masuk ulang per token |
 | 28 Des | Data whale sendiri mencapai 60 hari; uji wallet diulang tanpa wallet yang ditandai bot (`dex/review/whale-btc.py`), termasuk perbandingan saat tren BTC naik dan turun |
 
 ## Menunggu pemilik
 
-- Keputusan setelah review v9 (bahan 4 Des, `dex/review/hasil-v9-review-04dec.md`).
 - Key Mistral (opsional; rantai AI sekarang sudah cukup).
 
 ## Belum terbukti
