@@ -20,26 +20,27 @@ Tempat lain, supaya satu fakta ada di satu tempat:
 
 **Perbarui file ini** setiap kali akun ditambah, diubah, atau dimatikan (di commit yang sama), dan perbarui kolom live setiap audit mingguan (Minggu).
 
-## Ringkasan per 2 Des 2026 11.30 WIB
+## Ringkasan per 6 Des 2026 01.30 WIB (audit mingguan 1)
 
-- **24 akun sistem:**
+- **25 akun sistem:**
   - 7 akun auto-follow;
   - 18 akun strategi: 1 utama (`three_layer_tp2r`), 9 bayangan (termasuk `martingale_atr10` sejak 5 Des), 7 eksperimen, dan pembanding `hold_btc`.
 
-  Semuanya mulai dengan 10.000 USD. Seleksi akun menilai 23 (tanpa `hold_btc`). DEX tidak punya Akun saya terpisah: pemilik trading manual di akunnya sendiri, dan belum ada follow akun sistem.
+  Semuanya mulai dengan 10.000 USD. Seleksi akun menilai 24 (tanpa `hold_btc`). DEX tidak punya Akun saya terpisah: pemilik trading manual di akunnya sendiri, dan belum ada follow akun sistem.
 - **Biaya:**
   - fee simulator 0,3% per swap;
   - price impact menurut likuiditas pool;
   - gas per swap: Solana, BNB Chain, dan Base $0,01; Ethereum $0,25.
 
   Akun auto-follow mengukur posisinya supaya rugi di stop, termasuk biaya beli dan jual, sama dengan 0,5% ekuitas. Maksimal 4 posisi, dan pembelian baru berhenti setelah rugi harian 3%.
-- **Pasar:** BTC 17,7% di bawah SMA50 harian, tren 4 jam BTC turun, Fear & Greed 12. Akun strategi dengan filter BTC > SMA50 belum bisa trade. Di review akun itu dilaporkan sebagai "tidak teruji", bukan gagal.
+- **Pasar:** BTC 35,7% di bawah SMA50 harian (2 Des 17,7%), tren 4 jam BTC turun, Fear & Greed 9. Akun strategi dengan filter BTC > SMA50 belum bisa trade. Di review akun itu dilaporkan sebagai "tidak teruji", bukan gagal.
 - **Seleksi akun:**
   - tidak ada yang Aktif;
-  - `martingale_long` tidak lolos karena profitnya negatif;
+  - `all`, `strong_buy`, dan `strong_buy_tp_near` sudah 30 lot v9 lebih dan tidak lolos (profit -0,4% sampai -0,8%, R -0,02 sampai +0,01);
+  - `martingale_long` tidak lolos karena rugi berjalan 19,8% (profit dari ronde selesai +7,94%);
   - semua akun lain belum cukup data.
 
-  Batas: 30 trade selesai, profit > 0% modal, R ≥ +0,1 untuk trade ber-stop, drawdown < 15%. Akun auto-follow dinilai dari lot versi strategi sekarang (v9). Akun strategi dinilai dari ekuitas sejak mulai.
+  Batas: 30 trade selesai, profit > 0% modal, R ≥ +0,1 untuk trade ber-stop, drawdown < 15%, rugi berjalan < 10%. Akun auto-follow dinilai dari lot versi strategi sekarang (v9). Akun strategi dinilai dari ekuitas sejak mulai.
 - **Koreksi 2 Des 2026:** kas `martingale_long` kurang 305,10 USD karena bug pembukuan pada tambahan. Sudah diperbaiki dan kas dipulihkan (DECISIONS 2 Des). Drawdown akun ini sampai 2 Des terlalu besar sampai sekitar 3 poin.
 
 Kolom live: trade selesai / terbuka / hasil (% modal, termasuk posisi terbuka) / drawdown terdalam. Drawdown akun auto-follow adalah drawdown ekuitas sejak akun dibuat, jadi mencakup versi lama.
@@ -57,13 +58,13 @@ Bayangan filter BTC membaik di dua sampel: v7 +0,90R dan v8 +6,76R. Bahannya ada
 
 | Kelompok | Sejak | Isi | Sejak v9 live: masuk / selesai / total R bersih |
 |---|---|---|---|
-| sinyal v9 | 30 Nov | sinyal asli (harga isian live) | 17 / 16 / -0,87R (-0,05R per sinyal, menang 3); 2 kedaluwarsa tanpa entry |
-| `btc_follower` | 30 Nov | Strong Buy yang ditahan filter BTC v9 | 26 / 23 / -2,35R |
-| `v8_rule` | 30 Nov | aturan v8 (perlu analisa sebelumnya juga Buy) | 42 / 38 / -6,23R |
-| `v7_rule` | 26 Nov | aturan v7 tanpa filter BTC (v9 + `btc_follower`) | 46 / 42 / -4,21R |
-| `high_score` | 21 Nov | Strong Buy skor 77+ | 4 / 1 / -1,12R |
-| `top10_holders` | 12 Nov | ditahan aturan holder 20% | 10 / 3 / -3,18R |
-| `buy_watch` | 15 Nov | setiap Buy, dengan Fear & Greed | 16 / 5 / -3,96R |
+| sinyal v9 | 30 Nov | sinyal asli (harga isian live) | 47 / 46 / -0,58R (-0,01R per sinyal, 13 di atas +0,05R); 2 kedaluwarsa tanpa entry |
+| `btc_follower` | 30 Nov | Strong Buy yang ditahan filter BTC v9 | 67 / 66 / -10,03R |
+| `v8_rule` | 30 Nov | aturan v8 (perlu analisa sebelumnya juga Buy) | 97 / 96 / -14,76R |
+| `v7_rule` | 26 Nov | aturan v7 tanpa filter BTC (v9 + `btc_follower`) | 116 / 115 / -12,50R |
+| `high_score` | 21 Nov | Strong Buy skor 77+ | 11 / 11 / -5,55R |
+| `top10_holders` | 12 Nov | ditahan aturan holder 20% | 19 / 18 / -6,51R |
+| `buy_watch` | 15 Nov | setiap Buy, dengan Fear & Greed | 45 / 39 / -11,46R |
 
 R bayangan dihitung aplikasi di candle 15 menit tanpa biaya isian asli, jadi hanya dibandingkan antar-bayangan. Sinyal asli dibandingkan dengan exit yang sama lewat skrip review.
 
@@ -80,12 +81,12 @@ Membeli setiap sinyal saat masuk zona entry, dengan stop dan tiga TP sinyal (sep
 
 | Akun | Jenis | Mulai | Mengikuti | Patokan | Live v9 | Semua versi | Seleksi |
 |---|---|---|---|---|---|---|---|
-| `strong_buy` | induk | 31 Okt | Strong Buy | sinyal v9 di atas | 16 / 1 / -0,60% / 12,7%; -0,08R | 122 lot, -0,15R, menang 28,7% | belum cukup data |
-| `all` | bayangan | 30 Okt | Buy dan Strong Buy | sama dengan `strong_buy` sejak v5 (12 Nov): Buy tidak lagi membuat sinyal | 16 / 1 / -0,63% / 9,15%; -0,08R | 135 lot, -0,16R | belum cukup data |
-| `strong_buy_tp_near` | eksperimen | 30 Nov | Strong Buy, TP 1R / 1,5R / 2R dari harga isian | studi TP 96 Strong Buy: -0,06R lawan -0,10R dengan TP sinyal, masih negatif (`dex/review/hasil-30nov-tp.md`) | 13 / 1 / -0,26% / 0,59%; -0,03R | sama | belum cukup data |
-| `bsc` | bayangan | 8 Nov | Buy dan Strong Buy di BNB Chain | tidak ada | 15 / 0 / -0,79% / 5,31%; -0,11R | 71 lot, -0,15R | belum cukup data |
-| `solana` | bayangan | 8 Nov | Buy dan Strong Buy di Solana | tidak ada | 1 / 1 / +0,11% / 7,19%; +0,34R | 20 lot, -0,40R | belum cukup data |
-| `ethereum` | bayangan | 8 Nov | Buy dan Strong Buy di Ethereum | tidak ada | 0 / 0 / 0% / 9,09% | 29 lot, -0,50R | belum cukup data |
+| `strong_buy` | induk | 31 Okt | Strong Buy | sinyal v9 di atas | 46 / 1 / -0,77% / 12,94%; -0,02R | 155 lot, -0,12R, menang 29,0% | tidak lolos (profit -0,76%, -0,02R) |
+| `all` | bayangan | 30 Okt | Buy dan Strong Buy | sama dengan `strong_buy` sejak v5 (12 Nov): Buy tidak lagi membuat sinyal | 46 / 1 / -0,81% / 9,41%; -0,02R | 168 lot, -0,13R | tidak lolos (profit -0,8%, -0,02R) |
+| `strong_buy_tp_near` | eksperimen | 30 Nov | Strong Buy, TP 1R / 1,5R / 2R dari harga isian | studi TP 96 Strong Buy: -0,06R lawan -0,10R dengan TP sinyal, masih negatif (`dex/review/hasil-30nov-tp.md`) | 43 / 1 / -0,40% / 0,96%; +0,01R | sama | tidak lolos (profit -0,39%, +0,01R) |
+| `bsc` | bayangan | 8 Nov | Buy dan Strong Buy di BNB Chain | tidak ada | 18 / 0 / -1,26% / 5,59%; -0,15R | 75 lot, -0,13R | belum cukup data |
+| `solana` | bayangan | 8 Nov | Buy dan Strong Buy di Solana | tidak ada | 8 / 0 / -0,22% / 7,42%; -0,06R | 27 lot, -0,33R | belum cukup data |
+| `ethereum` | bayangan | 8 Nov | Buy dan Strong Buy di Ethereum | tidak ada | 19 / 0 / +0,59% / 9,12%; +0,12R | 48 lot, -0,25R | belum cukup data |
 | `buy` | bayangan | 31 Okt | hanya Buy | tidak ada | 0 / 0 / 0% / 14,17% | 26 lot, -0,52R; tidak ada lot sejak v5 | belum cukup data |
 
 Catatan pengukuran (2 Des): tiga lot v6 di `all` dan `strong_buy` (VVV #191, Surplus #192, OWB #201) dan satu di `bsc` (EVAA #208) sempat tercatat terbuka, karena penjualan otomatis saat analisa Sell (16-18 Nov) tidak tertaut ke lotnya. Laporan diperbaiki 2 Des: penjualan itu dibagikan ke lot terbuka token yang sama (keluar "Dijual saat analisa Sell"), jadi angka semua versi kini memuatnya.
@@ -155,7 +156,7 @@ Supertrend (10, 3) berbalik naik di close harian. Stop di garis Supertrend, dini
 
 | Akun | Jenis | Mulai | Filter | Patokan backtest DEX | Live | Seleksi |
 |---|---|---|---|---|---|---|
-| `supertrend_1d` | eksperimen | 29 Nov | tanpa | uji cepat Agu 2025 - Nov 2026: 127 trade +1,52R, tanpa 5 terbaik +0,91R; entry acak tanpa 5 terbaik +0,21R; ada bias token bertahan (DECISIONS 29 Nov) | 0 / 2 / -0,49% / 0,56% | belum cukup data |
+| `supertrend_1d` | eksperimen | 29 Nov | tanpa | uji cepat Agu 2025 - Nov 2026: 127 trade +1,52R, tanpa 5 terbaik +0,91R; entry acak tanpa 5 terbaik +0,21R; ada bias token bertahan (DECISIONS 29 Nov) | 3 / 2 / -2,21% / 2,38%; -1,30R | belum cukup data |
 | `supertrend_1d_btc` | bayangan | 29 Nov | BTC > SMA50 | sama | 0 / 0 / 0% / 0% | belum cukup data |
 
 Kondisi 2 Des: `supertrend_1d` memegang WOJAK (Solana) sejak 30 Nov dan EUL (Ethereum) sejak 1 Des.
@@ -174,9 +175,11 @@ Tangga penuh memakai seluruh modal, dan order pertama sekitar $13.
 
 | Akun | Jenis | Mulai | Patokan backtest | Live | Seleksi |
 |---|---|---|---|---|---|
-| `martingale_long` | eksperimen | 28 Nov | belum diuji di DEX; perpetual: FutureSim bagian 7 (+10,5% per tahun, drawdown -35,8%) | 116 / 10 / -3,18% / 6,14% (drawdown sebelum perbaikan 2 Des terlalu besar); 113 menang, 3 kalah; biaya 0,50% modal | tidak lolos (profit negatif) |
+| `martingale_long` | eksperimen | 28 Nov | belum diuji di DEX; perpetual: FutureSim bagian 7 (+10,5% per tahun, drawdown -35,8%) | 325 / 10 / -11,85% / 16,50%; 322 menang, 3 kalah; biaya 2,52% modal | tidak lolos (rugi berjalan 19,8%) |
 
 Kondisi 2 Des: ronde selesai bersih +32 USD (115 kena target, rata-rata +0,78% per ronde). Hasil negatif berasal dari satu ronde: ARIA (BNB Chain) sejak 30 Nov sudah memakai tangga penuh (8 tambahan, biaya 983 USD) dengan rata-rata 0,3166, sedangkan harganya 0,2050 (-35%), sekitar -348 USD. Kesembilan ronde lain kecil (order pertama sampai tambahan pertama).
+
+Kondisi 6 Des (audit mingguan 1): 325 ronde selesai, 322 Target, bersih +793,57 USD (+7,94%), biaya 2,52% modal. Empat ronde memakai tangga penuh: ARIA sejak 30 Nov (5,4 hari, mendekati batas pantau 7 hari), ZRO sejak 1 Des, CLAUDIA sejak 2 Des, dan EVAA sejak 4 Des, masing-masing sekitar 960-990 USD. Rugi berjalan 19,8% modal, sehingga ekuitas -11,85% dan drawdown terdalam 16,5%. Aturan tidak diubah sampai review (pemilik memilih A, 5 Des).
 
 Daftar token ikut berubah menurut likuiditas, dan sekarang memuat saham tertokenisasi di Base (NVDAc, GOOGLc, SPCXc).
 
@@ -195,6 +198,8 @@ Patokan dari replay 24 Okt – 5 Des (pasar turun seluruhnya, 15 tanggal mulai, 
 | `martingale_atr10` | −0,7% | 0/15 | −3,5% |
 | `martingale_long` | −10,5% | 0/15 | −16,1% |
 
+Live per 6 Des 01.30 WIB (audit mingguan 1): 19 ronde selesai, semuanya Target, +0,04% (+4,14 USD); 5 terbuka, semuanya order pertama; drawdown 0%; Seleksi akun belum cukup data (19 dari 30). Token yang lolos filter ATR hampir semuanya saham dan ETF tertokenisasi (GOOGLc, SPCXc, METAc, ANTc, FXIon). Stop 25% belum pernah teruji.
+
 Batas ATR 10% dipilih setelah melihat data, jadi akun ini menguji apakah filter itu mengecilkan rugi. Akun ini bukan strategi yang terbukti untung.
 
 Uji ulang 5 Des: replay ronde live cocok 264/267. Setiap varian `martingale_long` rugi di 15 tanggal mulai: batas waktu dan stop setelah 8/8 memperburuk, likuiditas ≥ 1 juta tidak menolong. Per koin sejak 2022 (Bybit), setiap koin akhirnya macet di satu ronde penuh, dan riwayat pulih yang bagus tidak melindungi: EVAA kembali 5 kali, lalu ronde keenam jatuh −94%.
@@ -207,6 +212,6 @@ Review:
 
 | Akun | Jenis | Mulai | Isi | Live |
 |---|---|---|---|---|
-| `hold_btc` | pembanding | 28 Nov | cbBTC (Base) dibeli sekali di 59.284,84 dan tidak dijual | +0,81% |
+| `hold_btc` | pembanding | 28 Nov | cbBTC (Base) dibeli sekali di 59.284,84 dan tidak dijual | -24,47% (drawdown terdalam 30,76%) |
 
 Di luar akun sistem: trade kertas Token Baru (pembanding, A, B, C) dicatat di menu Token Baru dan direview sekitar 15-20 Des 2026 (STATUS).
