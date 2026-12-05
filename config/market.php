@@ -5,6 +5,7 @@ use App\Services\Strategies\Rules\EthBtcTrendLong;
 use App\Services\Strategies\Rules\EthTrendLong;
 use App\Services\Strategies\Rules\HoldBtc;
 use App\Services\Strategies\Rules\IchimokuLong;
+use App\Services\Strategies\Rules\MartingaleAtr;
 use App\Services\Strategies\Rules\MartingaleLong;
 use App\Services\Strategies\Rules\SupertrendDaily;
 use App\Services\Strategies\Rules\SupertrendDailyBtc;
@@ -525,6 +526,9 @@ return [
         'min_liquidity_usd' => 50_000,
         // Without Ethereum (owner, 28 Nov): its gas of 0.25 USD per swap is more than the 1.5% target on a first order of ~13 USD.
         'martingale' => ['tokens' => 10, 'step_pct' => 0.02, 'multiplier' => 1.5, 'adds' => 8, 'take_profit_pct' => 0.015, 'exclude_chains' => ['ethereum']],
+        // Shadow martingale_atr10 (owner, 5 Dec 2026): the same rounds on tokens with a daily ATR(14) of at most 10%, sold
+        // 25% below the first price.
+        'martingale_atr' => ['max_atr_pct' => 10.0, 'stop_pct' => 0.25],
         'strategies' => [
             'three_layer_tp2r' => ['class' => ThreeLayerTp2r::class, 'label' => 'Entry 3 lapis long, TP 2R, saat BTC > SMA50', 'kind' => 'main'],
             'three_layer_any' => ['class' => ThreeLayerAnyMarket::class, 'label' => 'Entry 3 lapis long, TP 2R, semua kondisi BTC', 'kind' => 'shadow'],
@@ -540,6 +544,7 @@ return [
             'willy_h4' => ['class' => WillyMomentumH4::class, 'label' => 'Willy momentum + close 4 jam di atas SMA50 4 jam', 'kind' => 'shadow'],
             'ichimoku_4h' => ['class' => IchimokuLong::class, 'label' => 'Ichimoku 4 jam BUY (tembus awan), BTC > SMA50', 'kind' => 'experiment'],
             'martingale_long' => ['class' => MartingaleLong::class, 'label' => 'Martingale long 2% × 1,5 × 8, TP 1,5% (10 token terlikuid)', 'kind' => 'experiment'],
+            'martingale_atr10' => ['class' => MartingaleAtr::class, 'label' => 'Martingale, hanya token ATR harian ≤ 10%, stop 25% di bawah harga pertama', 'kind' => 'shadow'],
             // Supertrend (10, 3) daily BUY (owner, 29 Nov 2026), as FutureSim's; no EMA200 variant (too little history).
             'supertrend_1d' => ['class' => SupertrendDaily::class, 'label' => 'Supertrend (10, 3) harian', 'kind' => 'experiment'],
             'supertrend_1d_btc' => ['class' => SupertrendDailyBtc::class, 'label' => 'Supertrend harian, BTC > SMA50', 'kind' => 'shadow'],

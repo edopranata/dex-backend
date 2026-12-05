@@ -24,7 +24,7 @@ Tempat lain, supaya satu fakta ada di satu tempat:
 
 - **24 akun sistem:**
   - 7 akun auto-follow;
-  - 17 akun strategi: 1 utama (`three_layer_tp2r`), 8 bayangan, 7 eksperimen, dan pembanding `hold_btc`.
+  - 18 akun strategi: 1 utama (`three_layer_tp2r`), 9 bayangan (termasuk `martingale_atr10` sejak 5 Des), 7 eksperimen, dan pembanding `hold_btc`.
 
   Semuanya mulai dengan 10.000 USD. Seleksi akun menilai 23 (tanpa `hold_btc`). DEX tidak punya Akun saya terpisah: pemilik trading manual di akunnya sendiri, dan belum ada follow akun sistem.
 - **Biaya:**
@@ -179,6 +179,25 @@ Tangga penuh memakai seluruh modal, dan order pertama sekitar $13.
 Kondisi 2 Des: ronde selesai bersih +32 USD (115 kena target, rata-rata +0,78% per ronde). Hasil negatif berasal dari satu ronde: ARIA (BNB Chain) sejak 30 Nov sudah memakai tangga penuh (8 tambahan, biaya 983 USD) dengan rata-rata 0,3166, sedangkan harganya 0,2050 (-35%), sekitar -348 USD. Kesembilan ronde lain kecil (order pertama sampai tambahan pertama).
 
 Daftar token ikut berubah menurut likuiditas, dan sekarang memuat saham tertokenisasi di Base (NVDAc, GOOGLc, SPCXc).
+
+### `martingale_atr10` (bayangan, mulai 5 Des)
+
+Ronde sama dengan `martingale_long`, dengan dua perbedaan:
+- hanya masuk ke token dengan ATR harian (14 hari yang sudah selesai) ≤ 10% harga;
+- ronde dijual 25% di bawah harga pertama.
+
+Dalam candle yang menembus stop, tambahan di atas stop terisi lebih dulu. Ukuran ronde tetap seperti `martingale_long`, dan R tidak dihitung karena stop membatasi seluruh ronde.
+
+Patokan dari replay 24 Okt – 5 Des (pasar turun seluruhnya, 15 tanggal mulai, `dex/review/martingale/hasil-05dec.md`):
+
+| Akun | Hasil median | Untung di | DD terburuk |
+|---|---|---|---|
+| `martingale_atr10` | −0,7% | 0/15 | −3,5% |
+| `martingale_long` | −10,5% | 0/15 | −16,1% |
+
+Batas ATR 10% dipilih setelah melihat data, jadi akun ini menguji apakah filter itu mengecilkan rugi. Akun ini bukan strategi yang terbukti untung.
+
+Uji ulang 5 Des: replay ronde live cocok 264/267. Setiap varian `martingale_long` rugi di 15 tanggal mulai: batas waktu dan stop setelah 8/8 memperburuk, likuiditas ≥ 1 juta tidak menolong. Per koin sejak 2022 (Bybit), setiap koin akhirnya macet di satu ronde penuh, dan riwayat pulih yang bagus tidak melindungi: EVAA kembali 5 kali, lalu ronde keenam jatuh −94%.
 
 Review:
 - **Ronde tanpa stop di token DEX** bisa turun jauh lebih dalam dari kontrak besar di FutureSim. Dicatat: ronde dengan tangga penuh, kedalaman terburuk, dan berapa ronde kecil yang dibutuhkan untuk menutup satu ronde seperti ARIA.

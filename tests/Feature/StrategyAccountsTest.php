@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Admin\SettingsStore;
 use App\Services\MarketData\BenchmarkTokens;
 use App\Services\Strategies\BaseStrategy;
+use App\Services\Strategies\Rules\MartingaleAtr;
 use App\Services\Strategies\Rules\MartingaleLong;
 use App\Services\Strategies\Rules\SupertrendDaily;
 use App\Services\Strategies\Rules\TrendLong;
@@ -234,6 +235,73 @@ test('a token taken off the Market starts no new position, however liquid', func
     app(StrategyRunner::class)->run();
 
     expect(StrategyPosition::query()->pluck('token_id')->all())->toBe([$this->token->id]);
+});
+
+/**
+ * Fifteen daily candles closed before the 08:00 decision of 28 Nov, each `range` wide around 1.0 (a daily ATR of `range`).
+ */
+function dailyCandles(Token $token, float $range): void
+{
+    foreach (range(15, 1) as $back) {
+        Candle::factory()->for($token)->create(['timeframe' => '1d', 'open_time' => CarbonImmutable::parse('2026-11-28', 'UTC')->subDays($back)->timestamp,
+            'open' => 1.0, 'high' => 1 + $range / 2, 'low' => 1 - $range / 2, 'close' => 1.0]);
+    }
+}
+
+/**
+ * The shadow martingale_atr10 alone, with a calm token next to the setup's token (no daily candles) and a wild one.
+ */
+function atrShadow(): Token
+{
+    config([
+        'market.strategy_accounts.strategies' => ['martingale_atr10' => ['class' => MartingaleAtr::class, 'label' => 'Martingale ATR', 'kind' => 'shadow']],
+        'market.strategy_accounts.martingale' => ['tokens' => 2, 'step_pct' => 0.02, 'multiplier' => 1.5, 'adds' => 8, 'take_profit_pct' => 0.015, 'exclude_chains' => []],
+        'market.strategy_accounts.martingale_atr' => ['max_atr_pct' => 10.0, 'stop_pct' => 0.25],
+    ]);
+    $calm = Token::factory()->create(['chain_id' => 'solana', 'price_usd' => 1.0, 'price_updated_at' => now(), 'liquidity_usd' => 2_000_000]);
+    $wild = Token::factory()->create(['chain_id' => 'solana', 'price_usd' => 1.0, 'price_updated_at' => now(), 'liquidity_usd' => 9_000_000]);
+    dailyCandles($calm, 0.06);
+    dailyCandles($wild, 0.30);
+    hourCandles($calm);
+    hourCandles($wild);
+
+    return $calm;
+}
+
+test('the ATR martingale shadow starts rounds only on tokens with a daily ATR of at most 10%, at the martingale size, with a stop 25% down', function () {
+    $calm = atrShadow();
+
+    app(StrategyRunner::class)->run();
+
+    $position = StrategyPosition::query()->sole();
+    expect($position->token_id)->toBe($calm->id)
+        ->and($position->stop)->toEqualWithDelta(0.75, 1e-9)
+        ->and($position->take_profit)->toEqualWithDelta(1.015, 1e-9)
+        // The round's first order, as martingale_long's: equity / tokens / 74.887, not sized from the stop.
+        ->and($position->quantity * $position->entry_price)->toEqualWithDelta(10_000 / 2 / 74.887, 0.01)
+        // Its stop limits the whole round: no R per trade.
+        ->and($position->state)->not->toHaveKey('initial_risk');
+});
+
+test('a candle through the ATR martingale\'s stop fills the add levels above it first, then sells the round at the stop', function () {
+    $calm = atrShadow();
+    app(StrategyRunner::class)->run();
+    $position = StrategyPosition::query()->sole();
+
+    quarter($calm, '2026-11-28 08:15', 0.99, 0.99, 0.70, 0.72);
+    $this->travelTo(CarbonImmutable::parse('2026-11-28 08:53:00', 'UTC'));
+    app(StrategyRunner::class)->run();
+
+    $position->refresh();
+    $unit = 10_000 / 2 / ((1.5 ** 9 - 1) / 0.5);
+    $quantity = collect(range(0, 8))->sum(fn (int $k): float => $unit * 1.5 ** $k / ($k === 0 ? 1.0 : 1 - 0.02 * $k));
+    expect($position->state['adds_done'])->toBe(8)
+        ->and($position->quantity)->toEqualWithDelta($quantity, 1e-6)
+        ->and($position->status)->toBe('closed')
+        ->and($position->exit_reason)->toBe('Stop')
+        ->and(collect($position->state['sales'])->last()['price'])->toEqualWithDelta(0.75, 1e-9)
+        ->and($position->net_pnl)->toBeLessThan(-0.13 * 5_000)
+        ->and(StrategyAccount::query()->sole()->cash)->toEqualWithDelta(10_000 + $position->net_pnl, 1e-6);
 });
 
 test('martingale rounds skip Ethereum tokens, and the next most liquid token takes the slot', function () {

@@ -153,17 +153,12 @@ class StrategyRunner
                 $position->checked_until = (int) $candle->open_time;
             }
 
-            // A stop judged at the rule's close only (state.stop_at_close, Supertrend) is left to its manage().
-            if ($position->stop !== null && ! ($position->state['stop_at_close'] ?? false) && $candle->low <= $position->stop) {
-                $moved = $position->stop >= $position->entry_price - 1e-12 * $position->entry_price;
-                $this->broker->close($position, 1.0, min((float) $position->stop, (float) $candle->open), $moved ? 'Stop (di harga masuk)' : 'Stop', $end);
-
-                return 1;
-            }
+            $stopped = $position->stop !== null && ! ($position->state['stop_at_close'] ?? false) && $candle->low <= $position->stop;
 
             if (($position->state['martingale'] ?? false) && ($add = MartingaleLong::nextAdd($position)) !== null && $candle->low <= $add['price']) {
-                // Every add level the candle reached, in order; the new target counts from the next candle.
-                while ($add !== null && $candle->low <= $add['price']) {
+                // Every add level the candle reached, in order; the new target counts from the next candle. A candle that
+                // also reaches the stop (martingale_atr10) fills the levels above it on the way down first (5 Dec 2026).
+                while ($add !== null && $candle->low <= $add['price'] && ($position->stop === null || $add['price'] > $position->stop)) {
                     if (! $this->broker->add($position, min($add['price'], (float) $candle->open), $add['notional'])) {
                         break;
                     }
@@ -171,7 +166,17 @@ class StrategyRunner
                     $add = MartingaleLong::nextAdd($position);
                 }
 
-                continue;
+                if (! $stopped) {
+                    continue;
+                }
+            }
+
+            // A stop judged at the rule's close only (state.stop_at_close, Supertrend) is left to its manage().
+            if ($stopped) {
+                $moved = $position->stop >= $position->entry_price - 1e-12 * $position->entry_price;
+                $this->broker->close($position, 1.0, min((float) $position->stop, (float) $candle->open), $moved ? 'Stop (di harga masuk)' : 'Stop', $end);
+
+                return 1;
             }
 
             if ($position->take_profit !== null && $candle->high >= $position->take_profit) {

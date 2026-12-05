@@ -33,7 +33,14 @@ class StrategyBroker
             return $this->placeLimit($account, $token, $entry, $equity, $checkedUntil);
         }
 
-        $stop = isset($entry['stop']) ? (float) $entry['stop'] : null;
+        $stop = match (true) {
+            isset($entry['stop']) => (float) $entry['stop'],
+            isset($entry['stop_pct']) => $price * (1 - (float) $entry['stop_pct']),
+            default => null,
+        };
+        // A rule that sizes itself (share) keeps its size with a stop: a martingale's stop limits the whole round, it is
+        // not the unit of risk, so no R is kept for it either (5 Dec 2026).
+        $sized = isset($entry['share']);
         if ($price <= 0 || ($stop !== null && ($stop <= 0 || $stop >= $price))) {
             return null;  // the price already went through the stop
         }
@@ -45,10 +52,10 @@ class StrategyBroker
             default => null,
         };
 
-        $notional = $stop !== null
+        $notional = $stop !== null && ! $sized
             ? $this->riskNotional($token, $price, $stop, $equity)
             : (float) ($entry['share'] ?? config('market.strategy_accounts.stopless_share')) * $equity;
-        $notional = $this->capped($account, $token, $notional, $stop !== null ? $equity : null);
+        $notional = $this->capped($account, $token, $notional, $stop !== null && ! $sized ? $equity : null);
 
         if ($notional < self::MIN_USD) {
             return null;
@@ -57,7 +64,7 @@ class StrategyBroker
         // The market at entry (BTC and the token's trend, Fear & Greed, correlation to BTC) for the 10-week review.
         $market = $this->snapshot->take($token, now()->getTimestamp());
 
-        return DB::transaction(function () use ($account, $token, $entry, $price, $stop, $target, $notional, $checkedUntil, $market): StrategyPosition {
+        return DB::transaction(function () use ($account, $token, $entry, $price, $stop, $sized, $target, $notional, $checkedUntil, $market): StrategyPosition {
             $account = StrategyAccount::query()->lockForUpdate()->findOrFail($account->id);
             $costs = $this->swapCost($token, $notional);
             $quantity = $notional / $price;
@@ -74,7 +81,7 @@ class StrategyBroker
                 'stop' => $stop,
                 'take_profit' => $target,
                 // The stop and risk at entry are kept for R per trade, since rules may move the stop later.
-                'state' => [...($entry['state'] ?? []), ...($stop === null ? [] : ['initial_stop' => $stop, 'initial_risk' => $quantity * ($price - $stop)]), ...($market === [] ? [] : ['market' => $market])],
+                'state' => [...($entry['state'] ?? []), ...($stop === null || $sized ? [] : ['initial_stop' => $stop, 'initial_risk' => $quantity * ($price - $stop)]), ...($market === [] ? [] : ['market' => $market])],
                 'entry_reason' => mb_substr((string) $entry['reason'], 0, 255),
                 'opened_at' => now(),
                 'checked_until' => $checkedUntil,

@@ -1,9 +1,14 @@
 # Status DEX Simulator
 
-Terakhir diperbarui: 4 Desember 2026. Perbarui file ini di commit yang sama setiap kali sebuah tugas selesai.
+Terakhir diperbarui: 5 Desember 2026. Perbarui file ini di commit yang sama setiap kali sebuah tugas selesai.
 
 ## Sekarang
 
+- **5 Des 2026: akun bayangan `martingale_atr10`** (pemilik, pilihan A setelah uji ulang martingale). Akun ini menjalankan ronde `martingale_long`, tetapi hanya di token dengan ATR harian ≤ 10% dan dengan stop 25% di bawah harga pertama.
+  - Replay 24 Okt – 5 Des: −0,7% median vs −10,5% untuk `martingale_long`; tidak ada varian yang untung di pasar turun ini (`dex/review/martingale/hasil-05dec.md`, [AKUN_SISTEM.md](AKUN_SISTEM.md) bagian 8).
+  - Broker: aturan yang menentukan ukurannya sendiri (`share`) tetap memakai ukuran itu meski punya stop, tanpa R.
+  - Runner: tambahan martingale di atas stop terisi sebelum stop dalam candle yang sama.
+  - `martingale_long` tidak berubah. 545 tes lolos.
 - **4 Des 2026: Laravel 13.45.0** (dari 13.42.0; pemilik): perbaikan 14 peringatan keamanan Laravel yang terbit 3-4 Des. Satu tinggi: validasi angka dengan eksponen ekstrem menghabiskan sumber daya. Lainnya: validasi exists/unique dan file, XSS di komponen Blade, IP palsu lewat TrustProxies, dan mass-assignment. Semua diperbaiki di 13.44.1. Hanya `composer.lock` yang berubah; 543 tes lolos, `composer audit` bersih.
 - **4 Des 2026: bahan review v9 pada 40 sinyal selesai** (`dex/review/hasil-v9-review-04dec.md`, skrip `v9-review.php`): -0,01R per sinyal, total -0,49R, PF 0,92, menang 40%; kriteria rata-rata, total, dan PF tidak lolos, drawdown auto-follow 9,41% lolos. Di periode yang sama bayangan `v7_rule` -0,15R (661) dan `v8_rule` -0,16R (600) dengan exit sama; `btc_follower` yang ditahan v9 -0,16R (386, -61R). Tapi token yang tidak ikut BTC juga -0,15R (238), tren 4 jam BTC tidak pernah naik selama v9, dan sinyal hanya dari 7 token (BTW 16 kali). Pemilik memilih A (4 Des): v9 tetap, review lagi sekitar 80 sinyal ([DECISIONS.md](DECISIONS.md)).
 - **3 Des 2026: close BTC/ETH dari Bybit juga pindah ke bybit.com bila bybit.id menjawab "OK" tanpa candle** (persiapan pemeliharaan 5-6 Des, pemilik). 543 tes lolos.
