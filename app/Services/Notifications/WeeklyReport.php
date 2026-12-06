@@ -49,7 +49,7 @@ class WeeklyReport
             $week = $user === null ? 0 : $this->report->lots($user, null)
                 ->filter(fn (array $lot): bool => $lot['signal']['version'] === $selection['version'] && $lot['closed_at'] !== null && Carbon::parse($lot['closed_at'])->gte($since))
                 ->count();
-            $lines[] = '• <b>'.e($row['key']).'</b>: '.$week.'/'.$row['closed'].' lot · profit '.self::signed($row['return_pct']).'%'.($row['open'] > 0 ? ' (berjalan '.self::signed($row['open_pct']).'%)' : '').' · '.self::r($row['avg_r'])
+            $lines[] = '• <b>'.e($row['key']).'</b>: '.$week.'/'.$row['closed'].' lot · profit '.self::signed($row['return_pct']).'%'.($row['open'] > 0 ? ' (berjalan '.self::signed($row['open_pct']).'%, bersih '.self::signed(round($row['return_pct'] + $row['open_pct'], 2)).'%)' : '').' · '.self::r($row['avg_r'])
                 .' · DD '.self::decimal($row['drawdown_pct']).'%'.($row['open'] > 0 ? " · {$row['open']} terbuka" : '');
         }
 
@@ -69,7 +69,7 @@ class WeeklyReport
 
             $week = StrategyPosition::query()->where('strategy_account_id', $account->id)->where('status', StrategyPosition::CLOSED)->where('closed_at', '>=', $since)->count();
             $costs = $account->starting_balance > 0 ? $account->fees_paid / $account->starting_balance * 100 : 0.0;
-            $lines[] = '• <b>'.e($row['key']).'</b>: '.$week.'/'.$row['closed'].' trade · profit '.self::signed($row['return_pct']).'%'.($row['open'] > 0 ? ' (berjalan '.self::signed($row['open_pct']).'%)' : '').' · '.self::r($row['avg_r'])
+            $lines[] = '• <b>'.e($row['key']).'</b>: '.$week.'/'.$row['closed'].' trade · profit '.self::signed($row['return_pct']).'%'.($row['open'] > 0 ? ' (berjalan '.self::signed($row['open_pct']).'%, bersih '.self::signed(round($row['return_pct'] + $row['open_pct'], 2)).'%)' : '').' · '.self::r($row['avg_r'])
                 .' · DD '.self::decimal($row['drawdown_pct']).'% · biaya '.self::decimal($costs).'%'.($row['open'] > 0 ? " · {$row['open']} terbuka" : '');
         }
 
@@ -84,7 +84,7 @@ class WeeklyReport
             $lines[] = 'Ditahan filter BTC minggu ini: '.e($blocked->sortDesc()->map(fn (int $n, int $id): string => ($keys[$id] ?? $id)." {$n}")->implode(', '));
         }
         $lines[] = '';
-        $lines[] = '<i>trade minggu ini/total · profit (auto-follow: lot versi ini; akun strategi: sejak mulai, % modal) · R per trade · drawdown · biaya (% modal)</i>';
+        $lines[] = '<i>trade minggu ini/total · profit (auto-follow: lot versi ini; akun strategi: sejak mulai, % modal; bersih = selesai + berjalan) · R per trade · drawdown · biaya (% modal)</i>';
 
         return implode("\n", $lines);
     }

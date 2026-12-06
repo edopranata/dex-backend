@@ -1,9 +1,10 @@
 # Status DEX Simulator
 
-Terakhir diperbarui: 5 Desember 2026. Perbarui file ini di commit yang sama setiap kali sebuah tugas selesai.
+Terakhir diperbarui: 6 Desember 2026. Perbarui file ini di commit yang sama setiap kali sebuah tugas selesai.
 
 ## Sekarang
 
+- **6 Des 2026: laporan mingguan menampilkan hasil bersih** (pemilik): akun dengan posisi terbuka kini tertulis `profit X% (berjalan Y%, bersih Z%)`, bersih = profit trade selesai + profit berjalan (ekuitas dibanding modal awal). Alasannya: akun tanpa stop seperti martingale selalu terlihat untung di trade selesai, sementara ruginya tertahan di posisi terbuka.
 - **5 Des 2026: akun bayangan `martingale_atr10`** (pemilik, pilihan A setelah uji ulang martingale). Akun ini menjalankan ronde `martingale_long`, tetapi hanya di token dengan ATR harian ≤ 10% dan dengan stop 25% di bawah harga pertama.
   - Replay 24 Okt – 5 Des: −0,7% median vs −10,5% untuk `martingale_long`; tidak ada varian yang untung di pasar turun ini (`dex/review/martingale/hasil-05dec.md`, [AKUN_SISTEM.md](AKUN_SISTEM.md) bagian 8).
   - Broker: aturan yang menentukan ukurannya sendiri (`share`) tetap memakai ukuran itu meski punya stop, tanpa R.
