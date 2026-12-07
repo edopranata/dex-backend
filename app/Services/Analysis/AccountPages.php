@@ -74,13 +74,18 @@ class AccountPages
      */
     public function calendar(string $key, ?string $month): array
     {
-        $closed = $this->positions($key)->where('status', 'closed')->map(fn (array $p): array => [
+        $positions = $this->positions($key);
+        $closed = $positions->where('status', 'closed')->map(fn (array $p): array => [
             'closed_at' => CarbonImmutable::parse($p['closed_at']), 'symbol' => (string) $p['token']['symbol'],
             'net' => (float) $p['net_pnl'], 'gross' => (float) $p['gross_pnl'], 'costs' => (float) $p['costs'],
         ])->values();
         [$account, $snapshots] = isset(User::AUTO_FOLLOW_ACCOUNTS[$key]) ? $this->autoFollow($key) : $this->strategy($key);
 
-        return $this->calendar->month($closed, self::equityAt($snapshots, $account['starting_balance']), CarbonImmutable::parse($account['started_at']), $account['starting_balance'], $month);
+        // As the Berjalan card of the page: equity less the starting balance and what the closed positions made.
+        $open = ['positions' => $positions->where('status', 'open')->count(),
+            'pnl' => round($account['equity'] - $account['starting_balance'] - (float) $closed->sum('net'), 2)];
+
+        return $this->calendar->month($closed, self::equityAt($snapshots, $account['starting_balance']), CarbonImmutable::parse($account['started_at']), $account['starting_balance'], $open, $month);
     }
 
     /**

@@ -57,7 +57,9 @@ test('a strategy account page shows its figures, positions and a WIB calendar wh
     expect($day('2026-12-01'))->toMatchArray(['pnl' => 6, 'gross' => 6.24, 'costs' => 0.24, 'pct' => 0.6, 'positions' => 2])
         ->and($day('2026-12-08'))->toMatchArray(['pnl' => 25, 'gross' => 25.12, 'pct' => 2, 'positions' => 1])
         ->and($calendar)->toMatchArray(['total' => 31, 'gross' => 31.36, 'costs' => 0.36, 'profit' => 35.24, 'profit_positions' => 2, 'loss' => -3.88, 'loss_positions' => 1])
-        ->and($calendar['summary'])->toMatchArray(['positions' => 3, 'wins' => 2, 'losses' => 1, 'days_up' => 2]);
+        ->and($calendar['summary'])->toMatchArray(['positions' => 3, 'wins' => 2, 'losses' => 1, 'avg' => 10.3333, 'days_up' => 2])
+        // The open position: 1041 equity - 1000 start - 31 realized.
+        ->and($calendar['open'])->toEqual(['positions' => 1, 'pnl' => 10]);
 
     $this->getJson('/api/reports/account-pages/probe/calendar?month=2026-13')->assertUnprocessable();
     $this->getJson('/api/reports/account-pages/nope')->assertNotFound();

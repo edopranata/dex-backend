@@ -11,7 +11,8 @@ use Illuminate\Support\Collection;
  * FutureSim). A closed position counts on the day it closed. Each day, week and the month carry three amounts that add
  * up: the price move (`gross`), the costs (fees, gas and price impact, `costs`) and the net result (`pnl` = gross -
  * costs). The month's profit and loss split the price move by position, so profit + loss = gross. A percent is the net
- * result against the equity at the start of that day, week or month.
+ * result against the equity at the start of that day, week or month. The month's amounts are the sums of its days, so
+ * a card and its cells round alike; `open` is what the open positions stand at now (owner, 7 Dec 2026).
  */
 class PerformanceCalendar
 {
@@ -20,9 +21,10 @@ class PerformanceCalendar
     /**
      * @param  Collection<int, array{closed_at: CarbonImmutable, symbol: string, net: float, gross: float, costs: float}>  $closed  The account's closed positions.
      * @param  Closure(CarbonImmutable): float  $equityAt  The account's equity just before a moment.
+     * @param  array{positions: int, pnl: float}  $open  The open positions and their running result now.
      * @return array<string, mixed>
      */
-    public function month(Collection $closed, Closure $equityAt, CarbonImmutable $startedAt, float $startingBalance, ?string $month = null): array
+    public function month(Collection $closed, Closure $equityAt, CarbonImmutable $startedAt, float $startingBalance, array $open, ?string $month = null): array
     {
         $now = CarbonImmutable::now(self::TIMEZONE);
         $start = $month === null ? $now->startOfMonth() : CarbonImmutable::createFromFormat('!Y-m', $month, self::TIMEZONE);
@@ -54,7 +56,7 @@ class PerformanceCalendar
                     'pct' => $base > 0 && $list->sum('positions') > 0 ? round($pnl / $base * 100, 3) : null, 'positions' => (int) $list->sum('positions')];
             })->values();
 
-        $total = $sum($positions, 'net');
+        $total = $sum(collect($days), 'pnl');
         $base = $start->lt($startedAt) ? $startingBalance : $equityAt($start->utc());
         $wins = $positions->where('net', '>', 0);
         $up = $positions->where('gross', '>', 0);
@@ -71,17 +73,19 @@ class PerformanceCalendar
             'total' => $total,
             'total_pct' => $base > 0 ? round($total / $base * 100, 3) : null,
             'start_equity' => round($base, 2),
-            'gross' => $sum($positions, 'gross'),
-            'costs' => $sum($positions, 'costs'),
+            'gross' => $sum(collect($days), 'gross'),
+            'costs' => $sum(collect($days), 'costs'),
             'profit' => $sum($up, 'gross'),
             'profit_positions' => $up->count(),
             'loss' => $sum($down, 'gross'),
             'loss_positions' => $down->count(),
+            'open' => $open,
             'days' => $days,
             'weeks' => $weeks,
             'summary' => [
                 'positions' => $positions->count(), 'wins' => $wins->count(), 'losses' => $positions->where('net', '<', 0)->count(),
                 'win_rate' => $positions->isEmpty() ? null : round($wins->count() / $positions->count() * 100, 1),
+                'avg' => $positions->isEmpty() ? null : round($total / $positions->count(), 4),
                 'best' => $best === null ? null : ['symbol' => $best['symbol'], 'pnl' => round($best['net'], 4)],
                 'worst' => $worst === null || $worst['net'] >= 0 ? null : ['symbol' => $worst['symbol'], 'pnl' => round($worst['net'], 4)],
                 'days_up' => $tradedDays->where('pnl', '>', 0)->count(),
