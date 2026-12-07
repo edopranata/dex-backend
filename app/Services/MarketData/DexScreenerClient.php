@@ -105,6 +105,25 @@ class DexScreenerClient
      * @param  array<string, mixed>  $pair
      * @return array<string, mixed>
      */
+    /**
+     * Upper bounds for values from DEX Screener; anything above is broken data (a price of 2.7e26, a 24h change of
+     * 1e27 %) that also overflows the columns. Discovery skips such a pair; a price refresh keeps the old price, or
+     * stores the other value empty (audit 7 Dec 2026: one broken 24h change stopped every price refresh for 3 minutes).
+     */
+    public const PLAUSIBLE_LIMITS = [
+        'price_usd' => 1e12,
+        'price_change_m5' => 1e9,
+        'price_change_h1' => 1e9,
+        'price_change_h6' => 1e9,
+        'price_change_h24' => 1e9,
+        'volume_h24' => 1e15,
+        'liquidity_usd' => 1e15,
+        'fdv' => 1e18,
+        'market_cap' => 1e18,
+        'txns_h24_buys' => 4e9,
+        'txns_h24_sells' => 4e9,
+    ];
+
     public static function toTokenAttributes(array $pair): array
     {
         return [

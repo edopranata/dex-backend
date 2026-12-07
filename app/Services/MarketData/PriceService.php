@@ -44,10 +44,18 @@ class PriceService
             foreach ($chainTokens as $token) {
                 $pair = $byAddress->get(strtolower($token->pair_address));
 
-                if ($pair !== null && isset($pair['priceUsd'])) {
-                    $attributes = DexScreenerClient::toTokenAttributes($pair);
-                    $snapshot = DexScreenerClient::snapshotKey($pair);
+                if ($pair === null || ! isset($pair['priceUsd'])) {
+                    continue;
+                }
 
+                $attributes = $this->plausible(DexScreenerClient::toTokenAttributes($pair), $token);
+                if ($attributes === null) {
+                    continue;
+                }
+                $snapshot = DexScreenerClient::snapshotKey($pair);
+
+                // One token's failure never stops the others' refresh.
+                try {
                     // The confirming price is the last one read from an earlier DEX Screener snapshot: the same
                     // snapshot read again (it renews about every 30 seconds) confirms nothing.
                     $token->update([
@@ -58,11 +66,37 @@ class PriceService
                             'price_snapshot' => $snapshot,
                         ]),
                     ]);
+                } catch (Throwable $e) {
+                    Log::error("Harga {$token->symbol} tidak tersimpan: {$e->getMessage()}");
                 }
             }
         }
 
         return $tokens;
+    }
+
+    /**
+     * The attributes with broken values from DEX Screener left out: a broken price keeps the token's old price (null:
+     * nothing is updated), any other broken value is stored empty.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, mixed>|null
+     */
+    private function plausible(array $attributes, Token $token): ?array
+    {
+        foreach (DexScreenerClient::PLAUSIBLE_LIMITS as $key => $limit) {
+            $value = $attributes[$key] ?? null;
+            if ($value === null || (is_numeric($value) && is_finite((float) $value) && abs((float) $value) < $limit)) {
+                continue;
+            }
+            Log::notice("Harga {$token->symbol}: {$key} dari DEX Screener tidak masuk akal.", ['token' => $token->id, 'value' => $value]);
+            if ($key === 'price_usd') {
+                return null;
+            }
+            $attributes[$key] = null;
+        }
+
+        return $attributes;
     }
 
     /**

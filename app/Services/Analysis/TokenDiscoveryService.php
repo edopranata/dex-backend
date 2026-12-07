@@ -28,17 +28,6 @@ use Throwable;
  */
 class TokenDiscoveryService
 {
-    /** Upper bounds for values from market data; anything above is broken data (and overflows the columns). */
-    private const PLAUSIBLE_LIMITS = [
-        'price_usd' => 1e12,
-        'price_change_h1' => 1e9,
-        'price_change_h6' => 1e9,
-        'price_change_h24' => 1e9,
-        'volume_h24' => 1e15,
-        'liquidity_usd' => 1e15,
-        'fdv' => 1e18,
-    ];
-
     /**
      * Sources driven by real demand. Paid boosts alone never qualify a token for auto-tracking.
      */
@@ -432,7 +421,7 @@ class TokenDiscoveryService
      */
     private function hasPlausibleNumbers(array $attributes): bool
     {
-        foreach (self::PLAUSIBLE_LIMITS as $key => $limit) {
+        foreach (DexScreenerClient::PLAUSIBLE_LIMITS as $key => $limit) {
             if (abs((float) ($attributes[$key] ?? 0)) >= $limit) {
                 Log::notice("Discovery melewati {$attributes['symbol']}: {$key} tidak masuk akal.", ['pair' => $attributes['pair_address'] ?? null, 'value' => $attributes[$key]]);
 

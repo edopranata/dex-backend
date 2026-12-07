@@ -158,3 +158,30 @@ test('an order that was refused leaves no evidence of a fill', function () {
     expect(app(TradingService::class)->execute($order, 0.0085)->status)->toBe(OrderStatus::Rejected)
         ->and(OrderFillEvidence::where('order_id', $order->id)->count())->toBe(0);
 });
+
+test('a broken number from DEX Screener stays out of one token without stopping the other tokens\' refresh', function () {
+    // Audit 7 Dec 2026: a 24h change of 1e27 % for KAVA overflowed its column and failed every refresh for 3 minutes.
+    $other = Token::factory()->create(['price_usd' => 2.5, 'pair_address' => '0xother', 'chain_id' => 'base', 'price_change_h24' => 3]);
+    $broken = Token::factory()->create(['price_usd' => 0.02, 'pair_address' => '0xbroken', 'chain_id' => 'base']);
+    $pair = fn (string $address, string $price, float $h24): array => [
+        'chainId' => 'base', 'pairAddress' => $address, 'priceUsd' => $price, 'priceChange' => ['h1' => 1.5, 'h24' => $h24],
+        'baseToken' => ['symbol' => 'X', 'name' => 'X', 'address' => $address], 'quoteToken' => ['symbol' => 'USDC'],
+    ];
+    Http::fake(['api.dexscreener.com/*' => Http::response(['pairs' => [
+        $pair('0xpair', '0.0086', 1.0174548739094E+27),
+        $pair('0xother', '2.7e26', 4),
+        $pair('0xbroken', '0.0227', 1.42),
+    ]])]);
+    Token::query()->update(['price_updated_at' => now()->subMinutes(5)]);
+
+    $this->artisan('market:prices')->assertSuccessful();
+
+    expect($this->token->refresh()->price_usd)->toEqual(0.0086)
+        ->and($this->token->price_change_h24)->toBeNull()
+        ->and($this->token->price_change_h1)->toEqual(1.5)
+        // A broken price keeps the old one, and nothing else of that pair is taken either.
+        ->and($other->refresh()->price_usd)->toEqual(2.5)
+        ->and($other->price_change_h24)->toEqual(3)
+        ->and($broken->refresh()->price_usd)->toEqual(0.0227)
+        ->and($broken->price_change_h24)->toEqual(1.42);
+});
