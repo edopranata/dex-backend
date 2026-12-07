@@ -89,6 +89,8 @@ Route::middleware(['auth:sanctum', 'password.changed'])->group(function () {
     Route::get('reports/strategy-accounts/{key}', [ReportController::class, 'strategyPositions'])->name('reports.strategy-positions');
     Route::get('reports/accounts/{key}/report', [ReportController::class, 'accountReport'])->whereIn('key', array_keys(User::AUTO_FOLLOW_ACCOUNTS))->name('reports.account-report');
     Route::get('reports/lots/{order}', [ReportController::class, 'lot'])->name('reports.lot');
+    Route::get('reports/account-pages/{key}', [ReportController::class, 'accountPage'])->name('reports.account-page');
+    Route::get('reports/account-pages/{key}/calendar', [ReportController::class, 'accountCalendar'])->name('reports.account-calendar');
     Route::get('reports/accounts/{key}/portfolio', [ReportController::class, 'accountPortfolio'])->whereIn('key', array_keys(User::AUTO_FOLLOW_ACCOUNTS))->name('reports.account-portfolio');
 
     Route::get('market/overview', [MarketController::class, 'overview'])->name('market.overview');

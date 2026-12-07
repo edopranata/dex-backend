@@ -122,6 +122,7 @@ class AccountReport
                 $share = $sale->replicate();
                 $share->filled_quantity = $take;
                 $share->realized_pnl = (float) $sale->realized_pnl * $take / max((float) $sale->filled_quantity, 1e-12);
+                $share->fee_usd = (float) $sale->fee_usd * $take / max((float) $sale->filled_quantity, 1e-12);
                 $exits[$buy->id] = $exits[$buy->id]->push($share);
                 $left[$buy->id] -= $take;
                 $quantity -= $take;
@@ -165,6 +166,8 @@ class AccountReport
             'closed_at' => $closedAt?->toIso8601String(),
             'exit_price' => $sold > 0 ? $filled->sum(fn (Order $o): float => (float) $o->filled_quantity * (float) $o->filled_price) / $sold : null,
             'pnl_usd' => round($pnl, 2),
+            // Fees and gas of the buy and every sale so far; the net above already has them taken off (7 Dec 2026).
+            'fees_usd' => round((float) $buy->fee_usd + (float) $filled->sum('fee_usd'), 4),
             'r' => $open || $risk <= 0 ? null : round($pnl / $risk, 2),
             'hours' => $buy->filled_at === null ? null : round($buy->filled_at->diffInMinutes($closedAt ?? now()) / 60, 1),
             'remaining' => $open ? $remaining : 0.0,

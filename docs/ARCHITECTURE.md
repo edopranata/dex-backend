@@ -108,6 +108,12 @@ Menu Token Baru (`/new-pairs`, `NewPairsView.vue`; API `GET /api/new-pairs`, `/a
 - R per lot sama dengan laporan akun. Menang > +0,05R, impas ±0,05R (tetap di pembagi win rate). Profit dan drawdown hanya dari trade selesai (sejak 3 Des 2026): `return_pct` = jumlah hasil bersih selesai / modal, `drawdown_pct` = `realizedDrawdownPct` (saldo modal + hasil selesai, urut waktu tutup), `open_pct` = ekuitas sekarang dikurangi itu (profit berjalan); `open_pct` ≤ −`max_open_loss_pct` adalah satu-satunya syarat yang melihat posisi terbuka. Auto-follow: lot selesai versi ini; lot terbuka (penjualan sebagian + sisa di harga) masuk `open_pct`.
 - API `GET /api/reports/selection`, halaman `SelectionView` (menu Seleksi akun), baris "Seleksi akun" di ringkasan harian Telegram.
 
+## Halaman akun (sejak 7 Des 2026)
+
+- Satu halaman per akun DEX (pemilik, 7 Des, seperti halaman akun FutureSim): `/accounts/:key` untuk 7 akun auto-follow dan akun strategi, dibuka dari Seleksi akun, Laporan, dan Akun strategi. Hanya membaca.
+- `AccountPages` (`GET /api/reports/account-pages/{key}`): kartu (ekuitas, terealisasi, berjalan = ekuitas − modal − terealisasi, biaya posisi selesai, drawdown dari kurva tercatat, persentase menang), kurva ekuitas (`equity_snapshots` tiap 15 menit untuk auto-follow, `strategy_snapshots` tiap jam untuk akun strategi; paling banyak 500 titik), posisi terbuka/menunggu dan 500 posisi selesai terakhir (10 per halaman di tampilan). Posisi akun auto-follow adalah lot sinyal dari `AccountReport::lots`, sama dengan Seleksi akun.
+- Kalender Performa trading (`GET .../{key}/calendar?month=YYYY-MM`, `PerformanceCalendar`): posisi dihitung di hari WIB ditutup; tiap hari, pekan, dan bulan membawa gerak harga (`gross`), biaya (`costs`), dan net (= gross − costs). Akun strategi: `gross_pnl`, `costs` (fee, dampak harga, gas) dan `net_pnl` posisi (rumus berlaku untuk 435 posisi tertutup di produksi, 7 Des). Auto-follow: net = `pnl_usd` lot, biaya = `fees_usd` lot (fee dan gas order beli dan semua penjualannya; dampak harga sudah di harga isian), gerak harga = net + biaya. Persen = net terhadap ekuitas snapshot terakhir sebelum awal hari, pekan, atau bulan.
+
 ## Akun strategi dari FutureSim (sejak 28 Nov 2026)
 
 Setiap akun, patokan backtest, dan hasil live-nya ada di [AKUN_SISTEM.md](AKUN_SISTEM.md); bagian ini hanya cara kerjanya.

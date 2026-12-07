@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\StrategyAccount;
 use App\Models\StrategyPosition;
 use App\Models\User;
+use App\Services\Analysis\AccountPages;
 use App\Services\Analysis\AccountReport;
 use App\Services\Analysis\AccountSelection;
 use App\Services\Analysis\PerformanceReport;
@@ -129,6 +130,27 @@ class ReportController extends Controller
                 ];
             })->values(),
         ]);
+    }
+
+    /**
+     * One account's page, auto-follow or strategy (owner, 7 Dec 2026): figures, equity curve, open and closed positions.
+     */
+    public function accountPage(string $key, AccountPages $pages): JsonResponse
+    {
+        abort_unless(AccountPages::exists($key), 404);
+
+        return response()->json($pages->page($key));
+    }
+
+    /**
+     * One account's realized results per WIB day of a month (Performa trading).
+     */
+    public function accountCalendar(Request $request, string $key, AccountPages $pages): JsonResponse
+    {
+        abort_unless(AccountPages::exists($key), 404);
+        $month = $request->validate(['month' => ['sometimes', 'date_format:Y-m']])['month'] ?? null;
+
+        return response()->json($pages->calendar($key, $month));
     }
 
     public function accountReport(Request $request, string $key, AccountReport $report): JsonResponse
