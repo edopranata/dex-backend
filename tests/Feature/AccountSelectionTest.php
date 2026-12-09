@@ -86,5 +86,16 @@ test('a losing account fails on its realized profit and its R; the equity histor
         ->and($row['reasons'])->toHaveCount(2)
         ->and($row['return_pct'])->toBeLessThan(0)
         ->and($row['reasons'][0])->toStartWith('Profit -')
-        ->and($row['reasons'][1])->toStartWith('Rata-rata −0,0');
+        ->and($row['reasons'][1])->toStartWith('Rata-rata −0,0')
+        // The deepest running loss is shown from this version's first signal on (owner 9 Dec 2026): the snapshots
+        // came before it, so none yet.
+        ->and($row['deepest_open_loss_pct'])->toEqual(0);
+
+    // With the version started three hours ago, the 9,000 an hour ago (no lot closed yet) was 10% under water.
+    Signal::query()->update(['created_at' => now()->subHours(3)]);
+    $row = selectionOf('buy');
+
+    expect($row['deepest_open_loss_pct'])->toEqual(10)
+        ->and($row['status'])->toBe('failed')
+        ->and($row['reasons'])->toHaveCount(2);
 });

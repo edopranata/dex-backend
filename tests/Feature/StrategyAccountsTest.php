@@ -420,7 +420,15 @@ test('strategy accounts appear in the selection with their start and profit, the
         ->and($rows['willy'])->toMatchArray(['status' => 'active', 'closed' => 2, 'wins' => 1, 'losses' => 1, 'win_rate' => 50, 'avg_r' => 0.25, 'avg_pct' => 1.25, 'return_pct' => 0.25])
         ->and($rows['willy']['started_at'])->toStartWith('2026-11-28T18:00:00')
         ->and($rows['willy']['open_pct'])->toEqualWithDelta(-2, 1e-6)
-        ->and($rows['willy']['reasons'])->toBe([]);
+        ->and($rows['willy']['reasons'])->toBe([])
+        // Shown only (owner 9 Dec 2026): the deepest running loss since the start is the -2% of now.
+        ->and($rows['willy']['deepest_open_loss_pct'])->toEqual(2);
+
+    // An hour ago, before both closings, the equity was 9,500: -5% running, deeper than now, and still active.
+    StrategySnapshot::query()->create(['strategy_account_id' => $account->id, 'equity' => 9_500, 'cash' => 9_500, 'taken_at' => now()->subHour()]);
+    $row = collect($this->getJson('/api/reports/selection')->assertOk()->json('strategy_accounts'))->firstWhere('key', 'willy');
+
+    expect($row)->toMatchArray(['status' => 'active', 'deepest_open_loss_pct' => 5]);
 
     // The one limit on what is open: a running loss as deep as max_open_loss_pct keeps the account out.
     app(SettingsStore::class)->set(['market.selection.max_open_loss_pct' => 1.5]);

@@ -2,9 +2,11 @@
 
 namespace App\Services\Analysis;
 
+use App\Models\EquitySnapshot;
 use App\Models\Signal;
 use App\Models\StrategyAccount;
 use App\Models\StrategyPosition;
+use App\Models\StrategySnapshot;
 use App\Models\User;
 use App\Services\Strategies\StrategyBroker;
 use Illuminate\Support\Carbon;
@@ -44,17 +46,17 @@ class AccountSelection
     {
         $limits = self::limits();
         $version = StrategyVersion::current();
+        $versionStart = Signal::query()->where('strategy_version', $version)->min('created_at');
         $rows = [];
 
         foreach (User::AUTO_FOLLOW_ACCOUNTS as $key => $definition) {
             $account = User::query()->where('email', $definition['email'])->first();
 
             if ($account !== null) {
-                $rows[] = $this->judge($key, $definition['label'], $account, $version, $limits);
+                $rows[] = $this->judge($key, $definition['label'], $account, $version, $limits, $versionStart === null ? null : Carbon::parse($versionStart)->getTimestamp());
             }
         }
 
-        $versionStart = Signal::query()->where('strategy_version', $version)->min('created_at');
         $strategies = StrategyAccount::query()->where('is_active', true)->where('kind', '!=', 'benchmark')->orderBy('id')->get()
             ->map(fn (StrategyAccount $account): array => $this->judgeStrategy($account, $limits));
 
@@ -86,7 +88,7 @@ class AccountSelection
      * @param  array{min_trades: int, min_return_pct: float, min_avg_r: float, max_drawdown_pct: float, max_open_loss_pct: float}  $limits
      * @return array<string, mixed>
      */
-    private function judge(string $key, string $label, User $account, string $version, array $limits): array
+    private function judge(string $key, string $label, User $account, string $version, array $limits, ?int $versionStart = null): array
     {
         $lots = $this->report->lots($account, null);
         $versionLots = $lots->filter(fn (array $lot): bool => $lot['signal']['version'] === $version);
@@ -98,6 +100,17 @@ class AccountSelection
         $drawdown = self::realizedDrawdownPct($start, $closedLots->pluck('pnl_usd')->map(fn (mixed $pnl): float => (float) $pnl)->values()->all());
         $returnPct = round((float) $closedLots->sum('pnl_usd') / $start * 100, 2);
         $openPct = round(((float) $openLots->sum('pnl_usd') + (float) $openLots->sum('unrealized_usd')) / $start * 100, 2);
+        // The deepest running loss since this version's first signal: the equity less the starting balance and every lot
+        // closed by then (all versions, as the equity holds them); a lot of an older version still open counts as running.
+        $deepest = self::deepestOpenLoss(
+            $start,
+            EquitySnapshot::query()->where('user_id', $account->id)->when($versionStart !== null, fn ($query) => $query->where('sampled_at', '>=', date('Y-m-d H:i:s', $versionStart)))
+                ->orderBy('sampled_at')->toBase()->get(['sampled_at', 'equity_usd'])
+                ->map(fn (object $snapshot): array => [strtotime((string) $snapshot->sampled_at.' UTC'), (float) $snapshot->equity_usd])->all(),
+            $lots->where('status', 'closed')->sortBy('closed_at')->map(fn (array $lot): array => [strtotime((string) $lot['closed_at']), (float) $lot['pnl_usd']])->values()->all(),
+            $openPct,
+            now()->getTimestamp(),
+        );
         $closed = $current['closed'];
         $reasons = [];
 
@@ -133,6 +146,8 @@ class AccountSelection
             'drawdown_pct' => $drawdown,
             'return_pct' => $returnPct,
             'open_pct' => $openPct,
+            'deepest_open_loss_pct' => $deepest['pct'],
+            'deepest_open_loss_at' => $deepest['at'] === null ? null : date(DATE_ATOM, $deepest['at']),
             'all_versions' => array_intersect_key($this->tally($lots), array_flip(['closed', 'win_rate', 'avg_r'])),
             'account_started_at' => $account->created_at?->toIso8601String(),
         ];
@@ -148,7 +163,7 @@ class AccountSelection
     private function judgeStrategy(StrategyAccount $account, array $limits): array
     {
         $positions = StrategyPosition::query()->where('strategy_account_id', $account->id)->orderBy('closed_at')->orderBy('id')
-            ->get(['status', 'state', 'net_pnl', 'cost_basis']);
+            ->get(['status', 'state', 'net_pnl', 'cost_basis', 'closed_at']);
         $closed = $positions->where('status', StrategyPosition::CLOSED);
         $lots = $closed->map(function (StrategyPosition $position): array {
             $risk = (float) ($position->state['initial_risk'] ?? 0);
@@ -162,6 +177,14 @@ class AccountSelection
         $drawdown = self::realizedDrawdownPct($start, $nets);
         $returnPct = $start > 0 ? round(array_sum($nets) / $start * 100, 2) : 0.0;
         $openPct = $start > 0 ? round(($this->broker->equity($account) / $start - 1) * 100 - $returnPct, 2) : 0.0;
+        $deepest = self::deepestOpenLoss(
+            $start,
+            StrategySnapshot::query()->where('strategy_account_id', $account->id)->orderBy('taken_at')->toBase()->get(['taken_at', 'equity'])
+                ->map(fn (object $snapshot): array => [strtotime((string) $snapshot->taken_at.' UTC'), (float) $snapshot->equity])->all(),
+            $closed->map(fn (StrategyPosition $p): array => [(int) $p->closed_at?->getTimestamp(), (float) $p->net_pnl])->values()->all(),
+            $openPct,
+            now()->getTimestamp(),
+        );
         [$status, $reasons] = $this->verdict($tally, $drawdown, $returnPct, $openPct, $limits, 'trade selesai', partial: $tally['r_trades'] < $tally['closed']);
 
         return [
@@ -177,6 +200,8 @@ class AccountSelection
             'drawdown_pct' => $drawdown,
             'return_pct' => $returnPct,
             'open_pct' => $openPct,
+            'deepest_open_loss_pct' => $deepest['pct'],
+            'deepest_open_loss_at' => $deepest['at'] === null ? null : date(DATE_ATOM, $deepest['at']),
             'started_at' => $account->started_at->toIso8601String(),
         ];
     }
@@ -226,6 +251,41 @@ class AccountSelection
         return collect($rows)->sortBy(fn (array $row): string => match ($row['status']) {
             self::ACTIVE => '0', self::FAILED => '1', default => '2',
         }.str_pad((string) (100000 - $row['closed']), 6, '0', STR_PAD_LEFT))->values()->all();
+    }
+
+    /**
+     * The deepest running loss since the start as a positive % of the starting balance (0 when nothing open was ever under
+     * water), and when: at each equity snapshot and now, the equity less the starting balance and the nets closed by then.
+     * Only shown (owner 9 Dec 2026). A dip between two snapshots is not seen.
+     *
+     * @param  list<array{0: int, 1: float}>  $snapshots  [time, equity], oldest first.
+     * @param  list<array{0: int, 1: float}>  $closes  [close time, net], oldest first.
+     * @return array{pct: float, at: int|null}
+     */
+    public static function deepestOpenLoss(float $start, array $snapshots, array $closes, float $openPctNow, int $now): array
+    {
+        if ($start <= 0) {
+            return ['pct' => 0.0, 'at' => null];
+        }
+
+        $worst = 0.0;
+        $at = null;
+        $realized = 0.0;
+        $next = 0;
+        foreach ($snapshots as [$time, $equity]) {
+            while ($next < count($closes) && $closes[$next][0] <= $time) {
+                $realized += $closes[$next++][1];
+            }
+            $loss = -($equity - $start - $realized) / $start * 100;
+            if ($loss > $worst) {
+                [$worst, $at] = [$loss, $time];
+            }
+        }
+        if (-$openPctNow > $worst) {
+            [$worst, $at] = [-$openPctNow, $now];
+        }
+
+        return round($worst, 2) > 0 ? ['pct' => round($worst, 2), 'at' => $at] : ['pct' => 0.0, 'at' => null];
     }
 
     /**
